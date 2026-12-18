@@ -1,0 +1,36 @@
+name: Hata bildirimi
+description: Örnek verilerle tekrarlanabilen bir sorunu bildirin.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Güvenlik sorunlarını burada paylaşmayın. SECURITY.md içindeki özel bildirim yolunu izleyin.
+        Gerçek pano kayıtları, dosya yolları, yedekler ve imza bilgileri herkese görünebilir.
+  - type: input
+    id: environment
+    attributes:
+      label: Ortam
+      description: macOS sürümü, Apple işlemcisi, uygulama sürümü ve derleme yöntemi
+      placeholder: macOS 26, M2, 1.2.4, cargo pack-studio
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Tekrarlama adımları
+      description: Deneme panosunda veya uydurma bir metinle nasıl tekrarlanıyor?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Beklediğiniz ve gözlemlediğiniz sonuç
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Gizlilik
+      options:
+        - label: Açıklamadan ve eklerden kişisel verileri çıkardım.
+          required: true

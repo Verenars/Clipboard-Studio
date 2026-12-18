@@ -1,0 +1,27 @@
+[package]
+name = "clipboard-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Paketleme, simge oluşturma ve performans ölçümü"
+
+[[bin]]
+name = "cs-package"
+path = "package.rs"
+
+[[bin]]
+name = "cs-icon"
+path = "icon.rs"
+
+[[bin]]
+name = "cs-compare"
+path = "compare.rs"
+
+[[bin]]
+name = "cs-idle"
+path = "idle.rs"
+
+[lints]
+workspace = true

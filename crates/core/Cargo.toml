@@ -1,0 +1,18 @@
+[package]
+name = "clipboard-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Bounded clipboard history, search, capture policy and archive codec"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+thiserror.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

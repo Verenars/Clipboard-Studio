@@ -1,0 +1,18 @@
+[package]
+name = "clipboard-storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Clipboard Studio local history writer and backup validation"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+clipboard-core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

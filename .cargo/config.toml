@@ -1,0 +1,10 @@
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "target-cpu=native"]
+
+[env]
+MACOSX_DEPLOYMENT_TARGET = "26.0"
+
+[alias]
+studio = "run --locked -p clipboard-studio --bin clipboard-studio"
+pack-studio = "run --locked -p clipboard-tools --bin cs-package --"
+lint-studio = "clippy --workspace --all-targets --locked -- -D warnings"

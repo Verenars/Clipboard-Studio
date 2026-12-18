@@ -1,0 +1,22 @@
+Clipboard Studio    •    Hızlı başlangıç
+
+⌃V              Geçmişi aç (Windows tuşu Control ise Win+V)
+Tek tık         Seçili kartı önceki uygulamaya yapıştır
+← →             Kartlar arasında ilerle
+Boşluk          Önizlemeyi aç veya kapat
+⌘F               Ara, filtreler için tekrar bas
+⌘P               Sabitle
+⇧⌘N            Bir panoya ekle
+⌘C               Yalnızca kopyala
+⌘E               Metni düzenle
+⇧⌘E            Seçilen metinleri yeni taslakta birleştir
+⌘↩               Düzenlenen metni kaydet
+⇧⌘↩            Taslağı kaydetmeden kullan
+⇧⌘C            Seçimi sıraya ekle
+⌃⌥⌘V          Sıradaki kartı kullan
+⌘T               Kaydı duraklat veya sürdür
+
+Menü çubuğu simgesine sağ tıklayarak süreli mola verebilirsiniz.
+Arama örnekleri    tür:renk    uzantı:pdf    -app:Safari    son:1sa
+
+Kişisel kartlarınız varsayılan olarak bellekte tutulur.

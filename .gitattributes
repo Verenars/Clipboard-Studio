@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.rs text
+*.toml text
+*.md text
+*.plist text
+*.txt text
+*.yml text
+*.icns binary
+*.png binary
+*.bin binary
+*.clip binary

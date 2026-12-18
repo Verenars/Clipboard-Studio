@@ -1,0 +1,180 @@
+//! Preference validation, confirmations and persistence.
+use super::*;
+
+impl App {
+    pub(super) fn setting(&mut self, tag: isize) {
+        self.message = None;
+        let demo = self.storage.is_none();
+        let s = &self.history.settings;
+        let value = match self.page() {
+            Some(Page::Settings(p)) => p.value(tag),
+            _ => None,
+        };
+        match tag {
+            LAUNCH | DIRECT | PERSIST | SHORTCUT | PERMISSION if demo => {
+                self.notice("Bu ayar deneme panosunda kapalı.")
+            }
+            PERSIST if self.storage.as_ref().is_some_and(|s| s.blocked) => {
+                self.notice("Mevcut arşiv okunamadı ve korunuyor.")
+            }
+            PERSIST => {
+                let enabled = s.persistent;
+                let (title, message, action) = if enabled {
+                    (
+                        "Disk arşivi silinsin mi?",
+                        "Kartlar uygulamadan çıkana kadar bellekte kalacak. Daha önce dışa aktardığınız yedekler korunacak.",
+                        "Arşivi sil",
+                    )
+                } else {
+                    (
+                        "Geçmiş bu Mac’e kaydedilsin mi?",
+                        "Mevcut ve yeni kartlar yerel arşive şifresiz yazılacak. Kilitli panolar da arşive dahil edilir.",
+                        "Diske kaydet",
+                    )
+                };
+                if !clipboard_macos::confirm(self.mtm, title, message, action, enabled) {
+                    self.show_settings();
+                    return;
+                }
+                self.history.settings.persistent = !enabled;
+            }
+            LAUNCH => {
+                if let Err(error) = services::toggle_login() {
+                    self.notice(error)
+                }
+            }
+            PERMISSION => {
+                let paste_permission =
+                    s.direct && !self.board.needs_permission() && !direct::trusted();
+                self.hide();
+                if paste_permission {
+                    direct::request_access();
+                } else {
+                    services::open_privacy();
+                }
+                return;
+            }
+            PROTECT => self.history.settings.skip_secrets = !s.skip_secrets,
+            IMAGES => self.history.settings.capture_images = !s.capture_images,
+            COMPACT => self.history.settings.compact = !s.compact,
+            DIRECT => {
+                let enable = !s.direct;
+                self.history.settings.direct = enable;
+                if enable && !direct::trusted() {
+                    // Keep the user preference even if permission arrives later.
+                    self.save();
+                    self.hide();
+                    direct::request_access();
+                    return;
+                }
+            }
+            SHORTCUT => {
+                let Some(index) = value else { return };
+                let result = if let Some(h) = self.shortcut.as_mut() {
+                    h.change(index)
+                } else {
+                    Shortcut::register(self.mtm, index, hotkey).map(|h| self.shortcut = Some(h))
+                };
+                match result {
+                    Ok(()) => {
+                        self.history.settings.shortcut = index;
+                        self.native.update(
+                            self.history.settings.paused,
+                            self.recording,
+                            self.key_name(),
+                        );
+                    }
+                    Err(error) => self.notice(error.to_string()),
+                }
+            }
+            IMPORT | EXPORT => {
+                if demo {
+                    self.notice("Deneme panosunda yedekleme kapalı.")
+                } else {
+                    self.hide();
+                    let result = if tag == IMPORT {
+                        crate::backup::import(self.mtm, &mut self.history)
+                    } else {
+                        crate::backup::export(self.mtm, &self.history)
+                    };
+                    self.notice(match result {
+                        Ok(info) | Err(info) => info,
+                    });
+                }
+            }
+            RETAIN | LIMIT => {
+                let Some(selected) = value else { return };
+                let mut proposed = self.history.clone();
+                if tag == RETAIN {
+                    proposed.settings.retention_days = selected as u64;
+                } else {
+                    proposed.settings.limit = selected;
+                }
+                if proposed.purge_expired() {
+                    let count = self.history.items().len() - proposed.items().len();
+                    if !clipboard_macos::confirm(
+                        self.mtm,
+                        "Geçmiş sınırı değiştirilsin mi?",
+                        &format!("Yeni sınır uygulandığında {count} kart kalıcı olarak silinecek."),
+                        "Sil ve uygula",
+                        true,
+                    ) {
+                        self.show_settings();
+                        return;
+                    }
+                }
+                self.history = proposed;
+                self.sync_queue();
+            }
+            EXCLUDE => {
+                if let Some(Page::Settings(page)) = self.page() {
+                    let apps = page
+                        .excluded
+                        .stringValue()
+                        .to_string()
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string)
+                        .collect::<Vec<_>>();
+                    if apps.len() > 1024 || apps.iter().any(|app| app.len() > 1024) {
+                        self.notice("Liste çok uzun. Uygulama adlarını kısaltın.");
+                    } else {
+                        self.history.settings.excluded = apps;
+                        self.notice("Hariç tutulan uygulamalar kaydedildi.")
+                    }
+                }
+            }
+            CLEAR | CLEAR_ALL => {
+                let question = if tag == CLEAR {
+                    "Sabitlenmemiş tüm kartlar kalıcı olarak silinecek. Sistem panosu korunacak."
+                } else {
+                    "Sabitler dahil tüm kilitsiz kartlar kalıcı olarak silinecek. Sistem panosu korunacak."
+                };
+                if !clipboard_macos::confirm(
+                    self.mtm,
+                    "Geçmiş temizlensin mi?",
+                    question,
+                    "Sil",
+                    true,
+                ) {
+                    return;
+                }
+                if tag == CLEAR {
+                    self.history.clear_unpinned();
+                } else {
+                    self.history.clear_all();
+                }
+                self.record_queue(false);
+                self.undo = None;
+                self.browse.stack.clear();
+                self.sync_queue();
+                self.reset_browse();
+                self.notice("Geçmiş temizlendi. Sistem panosu korunuyor.");
+            }
+            _ => return,
+        }
+        self.save();
+        self.show_settings();
+    }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "clipboard-presentation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Pano listesi, seçim, sıra ve sunum kuralları"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+clipboard-core.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+name: Özellik önerisi
+description: Pano kullanımını kolaylaştıracak bir değişiklik önerin.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Hangi işlemi yapmak istiyorsunuz?
+      description: Gerçek pano içeriği veya özel dosya yolları yerine uydurma bir örnek kullanın.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Uygulamanın nasıl davranmasını istersiniz?
+      description: Varsa beklediğiniz kısayolu, izin ihtiyacını ve verinin nerede tutulacağını ekleyin.
+    validations:
+      required: true
