@@ -105,3 +105,12 @@ Uygulama, simge üreticisi ve paketleyicinin kaynak kodu Rust ile yazılmıştı
 macOS panosu, menü çubuğu ve pencere yönetimi için AppKit’e, dosya önizlemeleri için Quick Look’a, metin tanıma için Vision’a, kimlik doğrulaması için LocalAuthentication’a Rust bağlayıcıları üzerinden erişilir. Sistem genelindeki kısayollar için [küçük bir Carbon arabirimi](../crates/macos/shortcut/carbon.rs) kullanılır. Bu işletim sistemi çağrıları FFI gerektirir. Uygulama harici bir web çalışma ortamı veya arka plan sunucusu gerektirmez.
 
 Arama, geçmiş, kuyruk, depolama, görsel işleme ve ana uygulama hız için `opt-level = 3` kullanır. AppKit arayüzünde ve macOS bağlayıcılarında kod boyutu için `opt-level = "s"` seçilmiştir. İkonu yeniden üretmek için `cargo run --release --locked -p clipboard-tools --bin cs-icon` kullanın. Araç, Xcode ile gelen `pngcrush` üzerinden PNG verilerini sıkıştırır ve sonuçları pikseller düzeyinde karşılaştırır. Normal paketleme, doğrulanmış ICNS dosyasını doğrudan kullanır.
+
+## GitHub Actions performans testleri
+
+CI, normal testlerden sonra beş performans testini yayın profilinde tek tek çalıştırır. Aynı ölçümü Apple Silicon üzerinde başlatmak için depo kökünden `bash .github/scripts/performance.sh` çalıştırın.
+
+- İlk arama, geçmiş ve kuyruk denemelerinde 0. tur ısınmadır. 1–11. turları karşılaştırın. `indexed` tek sorgu süresini, `measure` ilgili işlem grubunun toplamını nanosaniye cinsinden verir.
+- 6K döndürme testi üç ayrı süreçte çalışır. Her süreçte iki yöntem için birer ısınma ve dokuzar süre ölçümü yapılır. Süreler mikrosaniyedir. Her iki çıktı aynı olmalıdır.
+- `/usr/bin/time -l` her test sürecinin tepe RSS ve fiziksel bellek değerlerini bayt cinsinden verir. Test verisini oluşturma ve doğrulama bu değerlere dahildir. Bunlar uygulamanın boşta tüketimini göstermez.
+- CI testin gerçekten çalıştığını ve doğrulamalarının geçtiğini denetler. Paylaşımlı çalıştırıcıdaki süreler için sabit bir hız eşiği yoktur.
