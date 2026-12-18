@@ -26,6 +26,32 @@ fn tiled_rotation_preserves_pixels_across_a_partial_strip_and_padding() {
     assert_eq!(output, expected);
 }
 
+#[test]
+fn tiled_rotation_handles_tile_edges_and_unaligned_buffers() {
+    for width in [1, 3, 31, 32, 33, 1023, 1024, 1025, 2049] {
+        for height in [1, 15, 16, 17, 31, 32, 33] {
+            // Neither the base pointer nor the padded stride needs to be
+            // aligned. Bytes after the final row must not shift the image.
+            let stride = width * 4 + 3;
+            let source: Vec<u8> = (0..height * stride + 11).map(|i| (i % 251) as u8).collect();
+            let end = 1 + width * height * 4;
+            let mut output = vec![0xab; end + 1];
+            rotate_32(&source[1..], &mut output[1..end], width, height, stride);
+            assert_eq!((output[0], output[end]), (0xab, 0xab));
+            for (x, line) in output[1..end].chunks_exact(height * 4).enumerate() {
+                for (y, pixel) in line.rchunks_exact(4).enumerate() {
+                    let offset = 1 + y * stride + x * 4;
+                    assert_eq!(
+                        pixel,
+                        &source[offset..offset + 4],
+                        "{width}×{height} at {x},{y}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// Compare only the pixel permutation, excluding allocation and codecs.
 /// Run with cargo test --locked --release rotation_6k -- --ignored --nocapture
 #[test]

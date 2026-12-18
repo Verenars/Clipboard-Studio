@@ -41,6 +41,12 @@ fn fold_non_ascii(ch: char, mut emit: impl FnMut(char)) {
         'Ö' | 'ö' => emit('o'),
         'Ü' | 'ü' => emit('u'),
         'Ğ' | 'ğ' => emit('g'),
+        // The scalar fallback also handles the tail and any changed body.
+        // These ranges are invariant under canonical folding and lowercasing.
+        '\u{80}'..='\u{bf}'
+        | '\u{2002}'..='\u{20bf}'
+        | '\u{4000}'..='\u{9fff}'
+        | '\u{1f000}'..='\u{1ffff}' => emit(ch),
         _ => decompose_canonical(ch, |component| {
             if !is_combining_mark(component) {
                 component.to_lowercase().for_each(&mut emit);
@@ -238,6 +244,44 @@ impl Fields {
     }
 }
 
+/// Check one position of a valid UTF-8 string. Continuation bytes need no
+/// work: their lead byte decides the whole scalar. A false result proves
+/// that normalization keeps the scalar, a true result requests a full check.
+///
+/// Skip Latin-1 symbols (C2), common punctuation and currency, ideographs
+/// and pictographs. Exclude U+2000/2001 (canonical decompositions) and
+/// combining marks. The conservative third-byte check skips fewer symbols
+/// than strictly necessary to keep the operations uniform across a block.
+#[inline]
+fn may_change(byte: u8, second: u8, third: u8) -> bool {
+    let punctuation = (byte == 0xe2) & (second <= 0x82) & (third >= 0x82);
+    let ideograph = (0xe4..=0xe9).contains(&byte);
+    let pictograph = (byte == 0xf0) & (second == 0x9f);
+    byte.is_ascii_uppercase() | ((byte > 0xc2) & !(punctuation | ideograph | pictograph))
+}
+
+/// Skip an unchanged prefix of a mixed UTF-8 body without decoding every
+/// scalar. Two bytes of lookahead let us check all 32 lead positions at
+/// once. No slice is advanced beyond a possibly changed scalar.
+fn unchanged_prefix(text: &str) -> usize {
+    let mut bytes = text.as_bytes();
+    if bytes.len() < 128 {
+        return 0;
+    }
+    while let Some(block) = bytes.first_chunk::<34>() {
+        let mut check = false;
+        for i in 0..32 {
+            check |= may_change(block[i], block[i + 1], block[i + 2]);
+        }
+        if check {
+            break;
+        }
+        bytes = &bytes[32..];
+    }
+    // A block can end inside a scalar whose lead byte was already checked.
+    text.ceil_char_boundary(text.len() - bytes.len())
+}
+
 /// An unchanged body already has a permanent backing allocation in Content.
 /// Avoid retaining another copy for scripts without case or accent changes.
 fn folded_body(plain: &str) -> Option<Box<str>> {
@@ -253,15 +297,17 @@ fn folded_body(plain: &str) -> Option<Box<str>> {
     }
     // Find the first scalar changed, removed or expanded by folding. This
     // avoids building and comparing a full temporary copy of unchanged text.
-    let start = plain.find(|ch: char| {
-        if ch.is_ascii() {
-            return ch.is_ascii_uppercase();
-        }
-        let mut expected = Some(ch);
-        let mut different = false;
-        fold_non_ascii(ch, |out| different |= expected.take() != Some(out));
-        different || expected.is_some()
-    })?;
+    let prefix = unchanged_prefix(plain);
+    let start = prefix
+        + plain[prefix..].find(|ch: char| {
+            if ch.is_ascii() {
+                return ch.is_ascii_uppercase();
+            }
+            let mut expected = Some(ch);
+            let mut different = false;
+            fold_non_ascii(ch, |out| different |= expected.take() != Some(out));
+            different || expected.is_some()
+        })?;
     let mut folded = String::with_capacity(plain.len());
     folded.push_str(&plain[..start]);
     fold_into(&mut folded, &plain[start..]);
@@ -444,5 +490,75 @@ impl History {
             }
         }
         ids
+    }
+}
+
+#[cfg(test)]
+mod body_tests {
+    use super::{fold, folded_body};
+
+    #[test]
+    fn skipped_utf8_never_changes_when_folded() {
+        use unicode_normalization::char::{decompose_canonical, is_combining_mark};
+        let mut expected = String::new();
+        let mut folded = String::new();
+        for ch in (128..=char::MAX as u32).filter_map(char::from_u32) {
+            let mut utf8 = [0_u8; 4];
+            ch.encode_utf8(&mut utf8);
+            let fast = !super::may_change(utf8[0], utf8[1], utf8[2]);
+            if !fast && !matches!(ch, '\u{2002}'..='\u{20bf}') {
+                continue;
+            }
+            expected.clear();
+            folded.clear();
+            decompose_canonical(ch, |component| {
+                if !is_combining_mark(component) {
+                    expected.extend(component.to_lowercase());
+                }
+            });
+            super::fold_non_ascii(ch, |out| folded.push(out));
+            assert_eq!(folded, expected, "U+{:04X}", ch as u32);
+            if fast {
+                assert!(expected.chars().eq([ch]), "U+{:04X}", ch as u32);
+            }
+        }
+    }
+
+    #[test]
+    fn block_edges_preserve_folded_text_and_borrowing() {
+        for pad in 0..32 {
+            for middle in [
+                "©",
+                "東京",
+                "…",
+                "📷",
+                "…Ş",
+                "京\u{301}",
+                "📷A",
+                "…A",
+                "ı",
+                "한",
+                "Α",
+                "\u{2000}",
+                "\u{2001}",
+                "\u{2002}",
+                "\u{20d0}",
+                "≠",
+                "K",
+                "Ї",
+                "🎨İ",
+            ] {
+                let prefix = "a".repeat(128 + pad);
+                for tail in ["", "abcdefghijklmnopqrst", "a–b—c東京 🌿ı"] {
+                    let input = format!("{prefix}{middle}{tail}");
+                    let expected = fold(&input);
+                    assert_eq!(
+                        folded_body(&input).as_deref(),
+                        (expected != input).then_some(expected.as_str()),
+                        "{input:?}"
+                    );
+                }
+            }
+        }
     }
 }

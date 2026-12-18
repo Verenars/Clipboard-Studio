@@ -7,6 +7,13 @@
 - Demo, uygulama kaynaklarını çalışma anında bulur. Derleme makinesindeki proje yolu demo için uygulamaya gömülmez.
 - Türkçe ve İngilizce başlangıç belgeleri, katkı kılavuzu, otomatik macOS denetimleri ve MIT lisansı eklendi.
 
+## 1.2.5
+
+- Büyük kartların ilk aramasında, dönüşüm gerektirmeyen UTF-8 blokları tek geçişte taranır. Türkçe harflerin ve aksanların eşleştirme kuralları korunur.
+- Sırası değişen uzun kuyruklar geçici bir dizinle doğrulanır. Silinen kartlar ve kilitli panolar filtrelenir.
+- Görsel döndürme, ek piksel tamponu ayırmadan 16 satır ve 1.024 sütunluk bloklarla çalışır.
+- GitHub Actions, uygun bir önceki sürüm varsa beş performans testini iki sürüm için aynı makinede dönüşümlü çalıştırır.
+
 ## 1.2.4
 
 - Boş veya kullanılmayan kartların arayüz bileşenleri gerektiğinde oluşturulur.

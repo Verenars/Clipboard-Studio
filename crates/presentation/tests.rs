@@ -141,6 +141,61 @@ mod queue {
     use clipboard_core::Content;
 
     #[test]
+    fn reordered_queue_matches_visibility_after_edits_and_recopies() -> Result<(), &'static str> {
+        let mut history = History::new();
+        let text = |n| Content::Text {
+            plain: format!("clip {n}"),
+            rich: None,
+        };
+        let mut b = Browse {
+            queuing: true,
+            ..Browse::default()
+        };
+        for i in 0..120 {
+            let id = history.push(text(i), "Notes".into()).ok_or("clip")?;
+            if i % 5 != 0 {
+                b.stack.push(id);
+            }
+        }
+        let verify = |b: &mut Browse, history: &History| {
+            let expected: Vec<_> = b
+                .stack
+                .iter()
+                .copied()
+                .filter(|id| history.visible(*id, None))
+                .collect();
+            b.refresh(history, false, |_, _| None);
+            assert_eq!(b.stack, expected);
+            assert_eq!(b.ids, expected);
+        };
+        b.stack.rotate_right(17);
+        verify(&mut b, &history);
+        verify(&mut b, &history);
+        b.stack.swap(2, 70);
+        verify(&mut b, &history);
+        let first = b.stack[0];
+        assert!(history.assign_board(first, "Private"));
+        assert!(history.set_locked("Private", true));
+        b.board = "Private".into();
+        b.unlocked = Some(b.board.clone());
+        verify(&mut b, &history);
+        assert!(!b.stack.contains(&first));
+        assert!(history.take(b.stack[45]).is_some());
+        history
+            .push(text(120), "Notes".into())
+            .ok_or("replacement")?;
+        history.push(text(1), "Safari".into()).ok_or("recopy")?;
+        b.stack.extend([u64::MAX, 0]);
+        verify(&mut b, &history);
+        assert!(history.set_locked("Private", false));
+        verify(&mut b, &history);
+        history.clear_all();
+        verify(&mut b, &history);
+        assert!(b.stack.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn selection_suffix_is_rechecked_after_a_lock_or_removal() -> Result<(), &'static str> {
         let mut history = History::new();
         for i in 0..42 {

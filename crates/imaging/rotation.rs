@@ -24,17 +24,39 @@ pub fn rotate(bytes: &[u8]) -> Result<Vec<u8>, String> {
     })
 }
 
-/// A narrow strip keeps the destination rows hot while reading part of a
-/// source row at a time. The common 32-bit path preserves all four bytes,
-/// independently of channel order, alpha semantics or input row padding.
+/// Rotate four-byte pixels without assuming channel order or pointer alignment.
+/// The caller has validated the row stride and both buffer lengths.
 pub(super) fn rotate_32(src: &[u8], dst: &mut [u8], w: usize, h: usize, row: usize) {
-    for start in (0..w).step_by(32) {
-        let end = w.min(start + 32);
-        for y in 0..h {
-            for x in start..end {
-                let i = y * row + x * 4;
-                let j = (x * h + h - 1 - y) * 4;
-                dst[j..j + 4].copy_from_slice(&src[i..i + 4]);
+    // Each input tile spans at most 64 KiB of pixels. Read 16 rows bottom
+    // first so a column becomes 64 consecutive bytes in a destination row.
+    // Only row references live on the stack, never another image buffer.
+    const ROWS: usize = 16;
+    const COLS: usize = 1024;
+    let dst = dst.as_chunks_mut::<4>().0;
+    for left in (0..w).step_by(COLS) {
+        let right = (left + COLS).min(w);
+        let tile = &mut dst[left * h..right * h];
+        let mut blocks = src[..h * row].rchunks_exact(ROWS * row);
+        for (group, block) in blocks.by_ref().enumerate() {
+            let rows: [&[[u8; 4]]; ROWS] = std::array::from_fn(|i| {
+                let offset = (ROWS - 1 - i) * row;
+                block[offset + left * 4..offset + right * 4]
+                    .as_chunks::<4>()
+                    .0
+            });
+            for (x, line) in tile.chunks_exact_mut(h).enumerate() {
+                let out = &mut line[group * ROWS..][..ROWS];
+                for (pixel, input) in out.iter_mut().zip(&rows) {
+                    *pixel = input[x];
+                }
+            }
+        }
+        // The remaining top rows fill the right edge, including the entire
+        // output when the image is shorter than one tile.
+        for (y, raw) in blocks.remainder().chunks_exact(row).enumerate() {
+            let pixels = raw[left * 4..right * 4].as_chunks::<4>().0;
+            for (line, pixel) in tile.chunks_exact_mut(h).zip(pixels) {
+                line[h - 1 - y] = *pixel;
             }
         }
     }

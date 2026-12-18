@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Set up stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
       - run: cargo fmt --all --check
@@ -41,4 +42,18 @@ jobs:
           codesign --verify --strict "$bundle"
           codesign --display --verbose=4 "$bundle" 2>&1 | grep -Fx 'Signature=adhoc'
       - name: Run five isolated performance tests (release)
-        run: bash .github/scripts/performance.sh
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Only compare a direct push to main with its verified predecessor.
+          # PRs, manual runs and history rewrites test the current tree alone.
+          if [[ -n "$BEFORE" && "$BEFORE" == "$(git rev-parse -q --verify HEAD^)" ]] &&
+              git cat-file -e "HEAD^:.github/scripts/performance.sh"; then
+            previous=$(mktemp -d "$RUNNER_TEMP/clipboard-before.XXXXXXXX")
+            git archive HEAD^ | tar -x -C "$previous"
+            echo "Comparing $BEFORE with $GITHUB_SHA"
+            bash .github/scripts/performance.sh "$previous"
+          else
+            bash .github/scripts/performance.sh
+          fi

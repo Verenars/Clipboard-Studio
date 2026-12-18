@@ -114,3 +114,17 @@ CI, normal testlerden sonra beş performans testini yayın profilinde tek tek ç
 - 6K döndürme testi üç ayrı süreçte çalışır. Her süreçte iki yöntem için birer ısınma ve dokuzar süre ölçümü yapılır. Süreler mikrosaniyedir. Her iki çıktı aynı olmalıdır.
 - `/usr/bin/time -l` her test sürecinin tepe RSS ve fiziksel bellek değerlerini bayt cinsinden verir. Test verisini oluşturma ve doğrulama bu değerlere dahildir. Bunlar uygulamanın boşta tüketimini göstermez.
 - CI testin gerçekten çalıştığını ve doğrulamalarının geçtiğini denetler. Paylaşımlı çalıştırıcıdaki süreler için sabit bir hız eşiği yoktur.
+
+### Aynı makinede iki sürümü karşılaştırma
+
+Önceki sürümü ayrı bir kaynak klasörüne çıkarın ve o klasörün yolunu tek argüman olarak verin. Örneğin, son iki commit aynı beş testi içeriyorsa aşağıdaki komutları kullanabilirsiniz.
+
+```sh
+previous=$(mktemp -d)
+git archive HEAD^ | tar -x -C "$previous"
+bash .github/scripts/performance.sh "$previous"
+```
+
+Her iki kaynak ağacının kendi `target` klasörünü kullanabilmesi için `CARGO_TARGET_DIR` tanımlı olmamalıdır. Sadece güvendiğiniz sürümleri çalıştırın. İki sürüm de ölçümden önce derlenir. `VARIANT previous` önceki, `VARIANT current` güncel sürümü gösterir. Tek turlarda önce eski, çift turlarda önce yeni sürüm çalışır. Karşılaştırırken test girdilerinin ve tekrar sayılarının aynı olduğunu kontrol edin.
+
+Ana dala tek commit gönderildiğinde CI, gönderimden önceki commit doğrudan üst sürümse ve performans betiğini içeriyorsa bu karşılaştırmayı aynı çalıştırıcıda yapar. Pull request ve elle başlatılan işler yalnızca seçilen sürümü çalıştırır. Farklı makinelerdeki süreleri doğrudan sürüm farkı olarak yorumlamayın.

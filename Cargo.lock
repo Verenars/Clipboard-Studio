@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-core"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "thiserror",
  "unicode-normalization",
@@ -27,7 +27,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-imaging"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "clipboard-core",
  "objc2",
@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-macos"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "block2",
  "clipboard-core",
@@ -58,14 +58,14 @@ dependencies = [
 
 [[package]]
 name = "clipboard-presentation"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "clipboard-core",
 ]
 
 [[package]]
 name = "clipboard-storage"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "clipboard-core",
  "thiserror",
@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-studio"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "clipboard-core",
  "clipboard-imaging",
@@ -89,11 +89,11 @@ dependencies = [
 
 [[package]]
 name = "clipboard-tools"
-version = "1.2.4"
+version = "1.2.5"
 
 [[package]]
 name = "clipboard-ui"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "block2",
  "clipboard-core",
