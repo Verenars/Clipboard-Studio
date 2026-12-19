@@ -6,9 +6,17 @@ impl App {
         self.message = None;
         let demo = self.storage.is_none();
         let s = &self.history.settings;
-        let value = match self.page() {
-            Some(Page::Settings(p)) => p.value(tag),
-            _ => None,
+        // Rebuilding the controls must not commit or discard unsubmitted text.
+        // While typing, the field editor can be ahead of the control's value.
+        let (value, mut exclusions) = match self.page() {
+            Some(Page::Settings(p)) => {
+                let text = p
+                    .excluded
+                    .currentEditor()
+                    .map_or_else(|| p.excluded.stringValue(), |editor| editor.string());
+                (p.value(tag), Some(text))
+            }
+            _ => (None, None),
         };
         match tag {
             LAUNCH | DIRECT | PERSIST | SHORTCUT | PERMISSION if demo => {
@@ -33,7 +41,7 @@ impl App {
                     )
                 };
                 if !clipboard_macos::confirm(self.mtm, title, message, action, enabled) {
-                    self.show_settings();
+                    self.reload_settings(exclusions);
                     return;
                 }
                 self.history.settings.persistent = !enabled;
@@ -119,7 +127,7 @@ impl App {
                         "Sil ve uygula",
                         true,
                     ) {
-                        self.show_settings();
+                        self.reload_settings(exclusions);
                         return;
                     }
                 }
@@ -127,10 +135,8 @@ impl App {
                 self.sync_queue();
             }
             EXCLUDE => {
-                if let Some(Page::Settings(page)) = self.page() {
-                    let apps = page
-                        .excluded
-                        .stringValue()
+                if let Some(text) = &exclusions {
+                    let apps = text
                         .to_string()
                         .split(',')
                         .map(str::trim)
@@ -141,6 +147,7 @@ impl App {
                         self.notice("Liste çok uzun. Uygulama adlarını kısaltın.");
                     } else {
                         self.history.settings.excluded = apps;
+                        exclusions = None;
                         self.notice("Hariç tutulan uygulamalar kaydedildi.")
                     }
                 }
@@ -175,6 +182,13 @@ impl App {
             _ => return,
         }
         self.save();
+        self.reload_settings(exclusions);
+    }
+
+    fn reload_settings(&mut self, pending: Option<Retained<NSString>>) {
         self.show_settings();
+        if let (Some(text), Some(Page::Settings(page))) = (pending, self.page()) {
+            page.excluded.setStringValue(&text);
+        }
     }
 }

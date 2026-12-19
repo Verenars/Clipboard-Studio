@@ -107,7 +107,7 @@ fn visible_sources<'buf, 'cards>(
     for entry in history.items() {
         if history.settings.locked.contains(&entry.board)
             || entry.source.is_empty()
-            || entry.source.contains('"')
+            || entry.source.contains(clipboard_core::SEARCH_QUOTES)
             || entry.source.chars().any(char::is_control)
             || entry.source.chars().count() > 50
         {
@@ -148,6 +148,7 @@ mod tests {
             "J",
             "J",
             "bad\"name",
+            "smart”quote",
             "Locked",
         ] {
             let plain = history.items().len().to_string();

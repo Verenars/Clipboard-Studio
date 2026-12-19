@@ -54,6 +54,35 @@ mod selection {
     use clipboard_core::Content;
 
     #[test]
+    fn replacing_a_card_preserves_the_range_anchor_and_queue_order() -> Result<(), &'static str> {
+        let mut h = History::new();
+        let image = |n| Content::Image {
+            data: vec![n],
+            png: true,
+        };
+        let mut b = Browse::default();
+        for n in 1..=4 {
+            h.push(image(n), "Test".into()).ok_or("image")?;
+        }
+        b.refresh(&h, true, |_, _| None);
+        let [a, old, c, d] = b.ids[..] else {
+            return Err("four cards expected");
+        };
+        b.stack = vec![d, old, a];
+        b.select(1);
+        b.choose(2, true, false);
+        let new = h.replace(old, image(5)).ok_or("rotate")?;
+        b.replace_id(old, new);
+        b.refresh(&h, false, |_, _| None);
+        assert_eq!(b.current(), Some(c));
+        assert_eq!(b.selection(), [new, c]);
+        assert_eq!(b.stack, [d, new, a]);
+        b.choose(3, true, false);
+        assert_eq!(b.selection(), [new, c, d]);
+        Ok(())
+    }
+
+    #[test]
     fn ranges_and_queue_keep_explicit_order() {
         let mut b = Browse {
             ids: vec![7, 8, 9, 10],

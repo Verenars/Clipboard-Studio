@@ -43,11 +43,12 @@ impl App {
         );
         let plan = if self.history.settings.paused {
             let maintenance = maintain.then(|| self.last_housekeeping + Duration::from_secs(60));
+            let draft = self.draft.as_ref().map(|d| d.deadline);
             Wake::paused(
                 pending,
                 [
                     self.resume_at,
-                    maintenance,
+                    maintenance.into_iter().chain(draft).min(),
                     self.undo
                         .as_ref()
                         .map(|(_, t)| *t + Duration::from_secs(10)),
@@ -66,6 +67,13 @@ impl App {
     /// User actions recompute the plan. Between actions, an unchanged
     /// generation cannot create work or change a repeating timer's deadline.
     pub(super) fn on_timer(&mut self) {
+        if self
+            .draft
+            .as_ref()
+            .is_some_and(|d| Instant::now() >= d.deadline)
+        {
+            self.draft = None;
+        }
         if self.work.poll_only(self.last_housekeeping) {
             if !self.capture() {
                 return;
@@ -118,8 +126,17 @@ impl App {
             self.last_housekeeping = Instant::now();
             if self.history.purge_expired() {
                 self.modified()
-            } else if matches!(self.page(), Some(Page::Shelf(_))) {
-                self.render()
+            } else if matches!(self.page(), Some(Page::Shelf(_))) && self.visible() {
+                // A negative age filter or "yesterday" can gain its first
+                // match even while the current results are empty.
+                if !self.browse.queuing
+                    && !self.history.items().is_empty()
+                    && History::query_tracks_time(&self.browse.query, calendar::day)
+                {
+                    self.refresh(false)
+                } else {
+                    self.render()
+                }
             }
         }
         if self
@@ -188,6 +205,14 @@ impl App {
     }
 
     pub(super) fn modified(&mut self) {
+        if self
+            .draft
+            .as_ref()
+            .and_then(|d| d.id)
+            .is_some_and(|id| !self.history.visible(id, None))
+        {
+            self.draft = None;
+        }
         if !self.browse.stack.is_empty() {
             if !self.visible() {
                 self.browse.prune_queue(&self.history);

@@ -1,7 +1,8 @@
 //! Pinboard names, pin lifetime and the visibility of protected entries.
 //! The host controls authentication and discards its authorization on blur.
 
-use super::{Content, History, MAX_BOARD_CHARS, search};
+use super::{Content, Entry, History, MAX_BOARD_CHARS, epoch_seconds, search};
+use std::collections::HashSet;
 
 impl History {
     /// Set a UI lock only for an existing named board. Authentication and
@@ -55,21 +56,52 @@ impl History {
     }
 
     pub fn toggle_pin(&mut self, id: u64) -> bool {
-        if !self.settings.locked.is_empty() && self.is_locked(id) {
-            return false;
+        self.toggle_pins(&[id], |_| true)
+    }
+
+    /// Pin a mixed selection, or unpin an entirely pinned selection. Confirm
+    /// any immediate removals before changing even one card or board name.
+    pub fn toggle_pins(&mut self, ids: &[u64], confirm: impl FnOnce(usize) -> bool) -> bool {
+        let lookup = (ids.len() > 16).then(|| ids.iter().copied().collect::<HashSet<_>>());
+        let selected = |entry: &Entry| {
+            lookup
+                .as_ref()
+                .map_or_else(|| ids.contains(&entry.id), |set| set.contains(&entry.id))
+                && !self.settings.protects(entry)
+        };
+        let pin = self
+            .entries
+            .iter()
+            .any(|entry| !entry.pinned && selected(entry));
+        let now = epoch_seconds();
+        if !pin {
+            let mut keep = self.retention(now, |entry| entry.pinned && !selected(entry));
+            // Visit all entries to account for newer cards consuming space.
+            let removed = self
+                .entries
+                .iter()
+                .filter(|e| !keep(e) && selected(e))
+                .count();
+            if removed > 0 && !confirm(removed) {
+                return false;
+            }
         }
-        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
-            entry.pinned = !entry.pinned;
-            if !entry.pinned {
+        let mut changed = false;
+        for entry in &mut self.entries {
+            if entry.pinned == pin || !selected(entry) {
+                continue;
+            }
+            changed = true;
+            entry.pinned = pin;
+            if !pin {
                 entry.board.clear();
                 entry.metadata_changed();
             }
-            self.capture = None;
-            self.purge_expired();
-            true
-        } else {
-            false
         }
+        if changed {
+            self.trim(now);
+        }
+        changed
     }
 
     /// Assigning a board pins the item. Removing just the label keeps the pin.
@@ -81,21 +113,15 @@ impl History {
         if self.settings.protects(&self.entries[pos]) {
             return false;
         }
-        let label: String = name
-            .trim()
-            .chars()
-            .filter(|ch| !ch.is_control())
-            .take(MAX_BOARD_CHARS)
-            .collect();
-        let label = label.trim();
-        let folded = search::fold(label);
+        let label = super::bounded_name(name, MAX_BOARD_CHARS);
+        let folded = search::fold(&label);
         let board = if folded.is_empty() {
             String::new()
         } else {
             self.entries
                 .iter()
                 .find(|item| !item.board.is_empty() && search::fold(&item.board) == folded)
-                .map_or_else(|| label.to_owned(), |item| item.board.clone())
+                .map_or(label, |item| item.board.clone())
         };
         let entry = &mut self.entries[pos];
         if entry.board == board {

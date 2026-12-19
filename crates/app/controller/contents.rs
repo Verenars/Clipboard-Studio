@@ -138,12 +138,10 @@ impl App {
                 return;
             }
         }
-        if let (Some(old), Some(new)) = (id, next) {
-            for item in &mut self.browse.stack {
-                if *item == old {
-                    *item = new
-                }
-            }
+        if let (Some(old), Some(new)) = (id, next)
+            && old != new
+        {
+            self.browse.replace_id(old, new);
         }
         if id.is_none() {
             self.reset_browse();
@@ -167,6 +165,10 @@ impl App {
         }
         if tag == STACK_CLEAR {
             self.record_queue(false);
+            if let Some((deletion, _)) = &mut self.undo {
+                deletion.queue.clear();
+            }
+            self.notice("Yapıştırma sırası boşaltıldı.");
         }
         let b = &mut self.browse;
         let at = b.selected;
@@ -257,42 +259,63 @@ impl App {
             .handle
             .join()
             .unwrap_or_else(|_| Err("Görsel işleme durdu.".to_owned()));
-        if !self.history.visible(job.id, None) {
+        self.apply_image_result(job.id, job.rotate, result);
+    }
+
+    pub(super) fn apply_image_result(
+        &mut self,
+        source: u64,
+        rotate: bool,
+        result: Result<Content, String>,
+    ) {
+        if !self.history.visible(source, None) {
             return;
         }
-        match result {
-            Err(error) => self.notice(error),
-            Ok(content) => {
-                let id = if job.rotate {
-                    self.history.replace(job.id, content)
-                } else {
-                    self.history.push(content, "Metin Tanıma".into())
-                };
-                if let Some(id) = id {
-                    if job.rotate {
-                        for old in &mut self.browse.stack {
-                            if *old == job.id {
-                                *old = id
-                            }
-                        }
-                    }
-                    self.notice(if job.rotate {
-                        "Görsel döndürüldü."
-                    } else {
-                        "Tanınan metin geçmişe eklendi."
-                    });
-                    self.modified();
-                    if (self.browse.current() == Some(job.id) || !job.rotate)
-                        && let Some(i) = self.browse.ids.iter().position(|item| *item == id)
-                    {
-                        self.browse.select(i)
-                    }
-                } else {
-                    self.notice("Sonuç eklenemedi. Geçmiş sınırını veya filtreleri kontrol edin.")
-                }
+        let content = match result {
+            Ok(content) => content,
+            Err(error) => {
+                self.notice(error);
+                self.render();
+                return;
             }
+        };
+        // Decide before refreshing. The user may have selected another card,
+        // entered a field or switched to the queue while Vision was running.
+        let follow = !rotate
+            && self.browse.current() == Some(source)
+            && self.browse.marked.is_empty()
+            && !self.browse.queuing
+            && self.drag.is_none()
+            && self
+                .panel
+                .as_ref()
+                .is_some_and(|p| matches!(p.page, Page::Shelf(_)) && p.editor().is_none());
+        let id = if rotate {
+            self.history.replace(source, content)
+        } else {
+            self.history.push(content, "Metin Tanıma".into())
+        };
+        let Some(id) = id else {
+            self.notice("Sonuç eklenemedi. Geçmiş sınırını veya filtreleri kontrol edin.");
+            self.render();
+            return;
+        };
+        if rotate {
+            self.browse.replace_id(source, id);
+            match self.panel.as_mut().map(|p| &mut p.page) {
+                Some(Page::Editor(e)) if e.id == Some(source) => e.id = Some(id),
+                Some(Page::Board(b)) if b.id == source => b.id = id,
+                _ => {}
+            }
+            self.notice("Görsel döndürüldü.");
+        } else {
+            self.notice("Tanınan metin geçmişe eklendi.");
         }
-        self.render();
+        self.modified();
+        if follow && let Some(i) = self.browse.ids.iter().position(|item| *item == id) {
+            self.browse.select(i);
+            self.render_selection();
+        }
     }
 }
 

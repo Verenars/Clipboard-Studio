@@ -385,13 +385,30 @@ impl Entry {
                     })
             }
             Term::Since(start) => self.timestamp >= start,
-            Term::Day(ref day) => day.contains(&self.timestamp),
+            Term::Day(ref day) | Term::RelativeDay(ref day) => day.contains(&self.timestamp),
             Term::Invalid => false,
         }
     }
 }
 
 impl History {
+    /// Whether the same history could yield different results as time passes.
+    /// Use the search parser so exclusions, quoted phrases and aliases agree.
+    pub fn query_tracks_time(query: &str, calendar: Calendar) -> bool {
+        if !query.contains(':') {
+            return false;
+        }
+        let folded = fold(query.trim());
+        let clauses = query::parse(&folded, epoch_seconds(), calendar);
+        // Invalid qualifiers sort first and make the entire query fail.
+        !clauses
+            .first()
+            .is_some_and(|c| matches!(c.term, Term::Invalid))
+            && clauses
+                .iter()
+                .any(|c| matches!(c.term, Term::Since(_) | Term::RelativeDay(_)))
+    }
+
     /// Match all terms against the clip, label or source. Quotes keep phrases
     /// together and a leading minus excludes a phrase, word or qualifier.
     ///
@@ -495,7 +512,42 @@ impl History {
 
 #[cfg(test)]
 mod body_tests {
-    use super::{fold, folded_body};
+    use super::{History, fold, folded_body};
+
+    #[test]
+    fn time_filters_follow_the_same_syntax_as_search() {
+        let day = |value: &str, _: u64| {
+            matches!(
+                value,
+                "bugun" | "dun" | "today" | "yesterday" | "2026-12-18"
+            )
+            .then_some(1..86_401)
+        };
+        for query in [
+            "son:30dk",
+            "-YAŞ:2sa",
+            "app:Notlar -age:1w",
+            "tarih:BUGÜN",
+            "-tarih:dün",
+            "date:“today”",
+            "date:2026-12-18 -date:yesterday",
+        ] {
+            assert!(History::query_tracks_time(query, day), "{query}");
+        }
+        for query in [
+            "",
+            "notlar",
+            "https://example.org",
+            "son:",
+            "yaş:1x",
+            "tarih:2026-12-18",
+            "date:invalid son:1dk",
+            "“son:1dk notlar”",
+            "içerik:\"notlar tarih:bugün\"",
+        ] {
+            assert!(!History::query_tracks_time(query, day), "{query}");
+        }
+    }
 
     #[test]
     fn skipped_utf8_never_changes_when_folded() {

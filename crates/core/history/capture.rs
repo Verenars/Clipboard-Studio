@@ -9,7 +9,7 @@ impl Content {
     /// A negative lookup rules out both exact duplicates and stripped copies of
     /// protected items. Sample large payloads so capturing a large image never
     /// requires hashing all its bytes. A hit always goes through full equality.
-    fn sample(&self) -> u64 {
+    pub(super) fn sample(&self) -> u64 {
         fn bytes(data: &[u8], hash: &mut DefaultHasher) {
             const BLOCK: usize = 64;
             if data.len() <= 3 * BLOCK {

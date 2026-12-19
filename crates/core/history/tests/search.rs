@@ -1,6 +1,48 @@
 use super::*;
 
 #[test]
+fn metadata_limits_keep_whole_graphemes_within_archive_budgets() -> TestResult {
+    let mut h = History::new();
+    let id = insert(&mut h, "pano")?;
+    for cluster in ["🇹🇷", "s\u{327}", "👩🏽‍💻", "❤️", "👨‍👩‍👧‍👦"]
+    {
+        for remaining in 1..=cluster.chars().count() {
+            let name = |limit: usize| {
+                let prefix = "a".repeat(limit - remaining);
+                let expected = if remaining == cluster.chars().count() {
+                    format!("{prefix}{cluster}")
+                } else {
+                    prefix.clone()
+                };
+                (format!("  {prefix}\t{cluster}x "), expected)
+            };
+            let (board, expected_board) = name(MAX_BOARD_CHARS);
+            let (label, expected_label) = name(MAX_LABEL_CHARS);
+            h.assign_board(id, &board);
+            h.rename(id, &label);
+            let entry = h.get(id).ok_or("entry")?;
+            assert_eq!(entry.board, expected_board);
+            assert_eq!(entry.label, expected_label);
+        }
+    }
+    let archive = TempArchive::create()?;
+    h.settings.persistent = true;
+    h.save(&archive.index())?;
+    let loaded = History::load(&archive.index())?;
+    assert_eq!(loaded.items()[0].board, h.items()[0].board);
+    assert_eq!(loaded.items()[0].label, h.items()[0].label);
+
+    let oversized = format!("A q{}", "\u{301}".repeat(100_000));
+    assert!(h.assign_board(id, &oversized));
+    assert!(h.rename(id, &oversized));
+    assert_eq!(h.search("pano:a ad:a", Filter::All), [id]);
+    let entry = h.get(id).ok_or("entry")?;
+    assert_eq!(entry.board, "A");
+    assert_eq!(entry.label, "A");
+    Ok(())
+}
+
+#[test]
 fn filters_preserve_order_and_decode_file_names() -> TestResult {
     let mut h = History::new();
     let link = insert(&mut h, "HTTPS://example.org/kitap")?;

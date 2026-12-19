@@ -26,6 +26,27 @@ const MAX_APP_BYTES: usize = 1_024;
 const MAX_BOARD_CHARS: usize = 32;
 const MAX_LABEL_CHARS: usize = 120;
 
+/// The archive limits Unicode scalars. One extra scalar reveals whether the
+/// cutoff splits a grapheme, even if the rest of that cluster is enormous.
+fn bounded_name(value: &str, limit: usize) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    let value = value.trim_start();
+    if value.len() <= limit && !value.chars().any(char::is_control) {
+        return value.trim_end().to_owned();
+    }
+    let mut chars = value.chars().filter(|ch| !ch.is_control());
+    let mut name: String = chars.by_ref().take(limit).collect();
+    if let Some(extra) = chars.next() {
+        name.push(extra);
+        let end = name
+            .grapheme_indices(true)
+            .next_back()
+            .map_or(0, |(i, _)| i);
+        name.truncate(end);
+    }
+    name.trim().to_owned()
+}
+
 /// Optional formatting paired with a plain-text representation.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Rich {
@@ -341,23 +362,21 @@ impl History {
         self.trim(now)
     }
 
-    fn unpinned_budget(&self) -> (usize, usize) {
+    /// Evaluate a proposed pin state using the same newest-first pass as
+    /// the actual purge. The predicate owns its counters, not the history.
+    fn retention<P>(&self, now: u64, pinned: P) -> impl FnMut(&Entry) -> bool + use<P>
+    where
+        P: Fn(&Entry) -> bool,
+    {
         let mut slots = self.settings.limit.clamp(1, MAX_ENTRIES);
         let mut remaining = MAX_HISTORY_BYTES;
-        for entry in self.entries.iter().filter(|entry| entry.pinned) {
+        for entry in self.entries.iter().filter(|entry| pinned(entry)) {
             slots = slots.saturating_sub(1);
             remaining = remaining.saturating_sub(entry.bytes);
         }
-        (slots, remaining)
-    }
-
-    fn trim(&mut self, now: u64) -> bool {
-        self.capture = None;
-        let before = self.entries.len();
         let lifetime = self.settings.retention_days.saturating_mul(86_400);
-        let (mut slots, mut remaining) = self.unpinned_budget();
-        self.entries.retain(|entry| {
-            if entry.pinned {
+        move |entry| {
+            if pinned(entry) {
                 return true;
             }
             if lifetime > 0 && now.saturating_sub(entry.timestamp) >= lifetime {
@@ -371,7 +390,14 @@ impl History {
             slots -= 1;
             remaining -= entry.bytes;
             true
-        });
+        }
+    }
+
+    fn trim(&mut self, now: u64) -> bool {
+        self.capture = None;
+        let before = self.entries.len();
+        let keep = self.retention(now, |entry| entry.pinned);
+        self.entries.retain(keep);
         self.release_spare_capacity();
         before != self.entries.len()
     }

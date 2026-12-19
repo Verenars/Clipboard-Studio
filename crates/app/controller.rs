@@ -61,6 +61,14 @@ struct Authentication {
     pid: Option<i32>,
 }
 
+/// A temporarily hidden edit. Never part of History or a disk snapshot.
+struct Draft {
+    id: Option<u64>,
+    text: String,
+    selection: objc2_foundation::NSRange,
+    deadline: Instant,
+}
+
 struct App {
     idle_probe: bool,
     receiver: bool,
@@ -77,12 +85,13 @@ struct App {
     board: Pasteboard,
     history: History,
     panel: Option<Panel>,
+    draft: Option<Draft>,
     browse: Browse,
     front: Option<i32>,
     source: Option<String>,
     resize: Option<f64>,
     delivery: Option<(i32, Instant, isize)>,
-    undo: Option<(Vec<Removed>, Instant)>,
+    undo: Option<(undo::Deletion, Instant)>,
     auth: Option<Authentication>,
     image_job: Option<ImageJob>,
     drag: Option<(Retained<NSEvent>, Retained<NSView>, u64)>,
@@ -183,6 +192,7 @@ pub fn start(mtm: MainThreadMarker, mode: Mode, show: bool) -> Result<(), String
         history,
         board,
         panel: None,
+        draft: None,
         browse: Browse::default(),
         front: None,
         source: None,
@@ -228,7 +238,7 @@ pub fn changed() {
 pub fn lost_focus() {
     with(|a| {
         if a.storage.is_some() || a.browse.unlocked.is_some() {
-            a.hide()
+            a.suspend_panel()
         }
     })
 }
@@ -242,6 +252,7 @@ fn hotkey() {
 }
 pub fn flush() {
     with(|a| {
+        a.draft = None;
         if let Some(s) = &mut a.storage {
             s.flush(&a.history)
         }
@@ -318,6 +329,7 @@ mod input;
 mod panel;
 mod paste;
 mod preferences;
+mod undo;
 mod verify;
 
 use input::{apply_filter, items_menu, key, mouse, scroll, update_filters};

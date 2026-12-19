@@ -56,25 +56,7 @@ impl App {
                 self.save();
                 self.show_shelf();
             }
-            UNDO => {
-                if let Some((removed, time)) = self.undo.take()
-                    && time.elapsed() < Duration::from_secs(10)
-                {
-                    let count = removed.len();
-                    let mut restored = 0;
-                    // Removal positions are relative to the older cards that
-                    // were still present, so unwind the operation in reverse.
-                    for card in removed.into_iter().rev() {
-                        restored += usize::from(self.history.restore(card));
-                    }
-                    self.notice(if restored == count {
-                        format!("{restored} kart geri alındı.")
-                    } else {
-                        format!("{count} karttan {restored} tanesi geri alındı. Kapasiteyi ve süreyi kontrol edin.")
-                    });
-                    self.modified()
-                }
-            }
+            UNDO => self.undo_deletion(),
             ENQUEUE | STACK | STACK_ALL | STACK_CLEAR | STACK_LEFT | STACK_RIGHT | REMOVE_STACK
             | STACK_NEXT => self.queue(tag),
             ALL => {
@@ -92,7 +74,7 @@ impl App {
             CLOSE => self.hide(),
             TOGGLE => {
                 if self.visible() {
-                    self.hide()
+                    self.suspend_panel()
                 } else {
                     self.show_shelf()
                 }
@@ -109,6 +91,9 @@ impl App {
                     self.show_shelf()
                 } else if !self.browse.query.is_empty() {
                     self.command(CLEAR_SEARCH)
+                } else if self.browse.queuing || !self.browse.board.is_empty() {
+                    self.reset_browse();
+                    self.show_shelf()
                 } else {
                     self.hide()
                 }
@@ -207,13 +192,18 @@ impl App {
                 if self.browse.current().is_some() {
                     if tag == PIN {
                         let selection = self.browse.selection();
-                        let pin = selection
-                            .iter()
-                            .any(|id| self.history.get(*id).is_some_and(|e| !e.pinned));
-                        for chosen in selection {
-                            if self.history.get(chosen).is_some_and(|e| e.pinned != pin) {
-                                self.history.toggle_pin(chosen);
-                            }
+                        if !self.history.toggle_pins(&selection, |count| {
+                            clipboard_macos::confirm(
+                                self.mtm,
+                                "Sabitleme kaldırılsın mı?",
+                                &format!(
+                                    "Saklama süresi veya geçmiş sınırı nedeniyle {count} kart hemen ve kalıcı olarak silinecek."
+                                ),
+                                "Sabitlemeyi kaldır ve sil",
+                                true,
+                            )
+                        }) {
+                            return;
                         }
                     } else if self.browse.queuing {
                         self.queue(REMOVE_STACK);
@@ -300,22 +290,6 @@ impl App {
             }
             _ if settings => self.setting(tag),
             _ => {}
-        }
-    }
-}
-
-impl App {
-    pub(super) fn remove_cards(&mut self, ids: Vec<u64>) {
-        let removed: Vec<_> = ids
-            .into_iter()
-            .filter_map(|id| self.history.take(id))
-            .collect();
-        if !removed.is_empty() {
-            self.notice(format!(
-                "{} kart silindi. 10 saniye içinde geri al   ⌘Z",
-                removed.len()
-            ));
-            self.undo = Some((removed, Instant::now()));
         }
     }
 }

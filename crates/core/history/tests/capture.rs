@@ -49,6 +49,62 @@ fn pinned_capacity_never_discards_pins() -> TestResult {
 }
 
 #[test]
+fn unpin_confirms_only_expiring_unlocked_cards_and_cancels_atomically() -> TestResult {
+    let mut h = History::new();
+    let oldest = insert(&mut h, "Eski")?;
+    assert!(h.assign_board(oldest, "Proje"));
+    h.entries[0].timestamp = 1;
+    let protected = insert(&mut h, "Gizli")?;
+    assert!(h.assign_board(protected, "Özel"));
+    assert!(h.set_locked("Özel", true));
+    h.entries[0].timestamp = 1;
+    let fresh = insert(&mut h, "Güncel")?;
+    // Exercise the bulk lookup with duplicates and one stale identifier.
+    let ids = [oldest, fresh, protected, fresh, u64::MAX].repeat(4);
+
+    // A mixed selection only pins. A rejected unpin must not alter any entry.
+    assert!(h.toggle_pins(&ids, |_| false));
+    assert!(h.items().iter().all(|entry| entry.pinned));
+    let mut warning = None;
+    assert!(!h.toggle_pins(&ids, |count| {
+        warning = Some(count);
+        false
+    }));
+    assert_eq!(warning, Some(1));
+    assert!(h.items().iter().all(|entry| entry.pinned));
+    assert_eq!(h.get(oldest).ok_or("old")?.board, "Proje");
+    assert!(h.toggle_pins(&ids, |count| count == 1));
+    assert!(h.get(oldest).is_none());
+    assert!(!h.get(fresh).ok_or("fresh")?.pinned);
+    assert!(h.is_locked(protected) && h.get(protected).ok_or("locked")?.pinned);
+    Ok(())
+}
+
+#[test]
+fn unpin_keeps_current_or_indefinite_items_but_warns_beyond_the_count_limit() -> TestResult {
+    let mut h = History::new();
+    let id = insert(&mut h, "Sabit")?;
+    assert!(h.toggle_pin(id));
+    assert!(h.toggle_pins(&[id], |_| false));
+    assert!(!h.get(id).ok_or("fresh")?.pinned);
+    h.settings.retention_days = 0;
+    h.entries[0].timestamp = 1;
+    assert!(h.toggle_pin(id));
+    assert!(h.toggle_pins(&[id], |_| false));
+    assert!(!h.get(id).ok_or("indefinite")?.pinned);
+    assert!(h.toggle_pin(id));
+    let recent = insert(&mut h, "Yeni")?;
+    assert!(h.toggle_pin(recent));
+    h.settings.limit = 1;
+    assert!(!h.purge_expired());
+    assert!(!h.toggle_pins(&[recent, id], |_| false));
+    assert!(h.items().iter().all(|entry| entry.pinned));
+    assert!(h.toggle_pins(&[recent, id], |count| count == 1));
+    assert_eq!(h.search("", Filter::All), [recent]);
+    Ok(())
+}
+
+#[test]
 fn aging_honors_pins_and_handles_clock_changes() -> TestResult {
     let mut h = History::new();
     let pin = insert(&mut h, "tut")?;

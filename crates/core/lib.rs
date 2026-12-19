@@ -25,3 +25,19 @@ pub const PANEL_SHORTCUT_COUNT: usize = 4;
 /// The host receives values such as `bugun`, `dun`, `today`, `yesterday` or
 /// `2026-12-18`. Its calendar determines local midnight and daylight saving.
 pub type Calendar = fn(&str, u64) -> Option<std::ops::Range<u64>>;
+
+/// Delimiters recognized by both the query parser and the macOS filter menu.
+pub const SEARCH_QUOTES: [char; 4] = ['"', '“', '”', '„'];
+
+/// Tokenize a search without changing the original case or quoted whitespace.
+pub fn search_tokens(query: &str) -> impl Iterator<Item = &str> {
+    let mut quoted = false;
+    query
+        .split(move |ch: char| {
+            if SEARCH_QUOTES.contains(&ch) {
+                quoted = !quoted;
+            }
+            ch.is_whitespace() && !quoted
+        })
+        .filter(|term| !term.is_empty())
+}

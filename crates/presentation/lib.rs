@@ -116,6 +116,22 @@ impl Browse {
         self.ids.get(self.selected).copied()
     }
 
+    /// Carry references to a replacement's fresh history ID across the next
+    /// refresh, including the starting point for extending a range with Shift.
+    pub fn replace_id(&mut self, old: u64, new: u64) {
+        for id in self
+            .ids
+            .iter_mut()
+            .chain(&mut self.marked)
+            .chain(&mut self.stack)
+            .chain(&mut self.anchor)
+        {
+            if *id == old {
+                *id = new;
+            }
+        }
+    }
+
     pub fn select(&mut self, index: usize) {
         self.selected = index.min(self.ids.len().saturating_sub(1));
         self.offset = self

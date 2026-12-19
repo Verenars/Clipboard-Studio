@@ -57,18 +57,19 @@ fn unique_lines(value: &str) -> Option<String> {
     Some(output)
 }
 
-fn clean_url(value: &str) -> String {
+fn clean_url(input: &str) -> String {
+    let value = input.trim();
     if !value.split_once("://").is_some_and(|(scheme, rest)| {
         (scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
             && !rest.is_empty()
             && !rest.starts_with(['?', '#', '/'])
     }) || value.contains(char::is_whitespace)
     {
-        return value.to_string();
+        return input.to_owned();
     }
     let (url, fragment) = value.split_at(value.find('#').unwrap_or(value.len()));
     let Some((base, query)) = url.split_once('?') else {
-        return value.to_string();
+        return input.to_owned();
     };
     if query.split('&').any(|part| {
         part.split_once('=').is_some_and(|(name, _)| {
@@ -78,7 +79,7 @@ fn clean_url(value: &str) -> String {
             )
         })
     }) {
-        return value.to_owned();
+        return input.to_owned();
     }
     let cleaned = query
         .split('&')
@@ -107,13 +108,19 @@ fn clean_url(value: &str) -> String {
         .collect::<Vec<_>>()
         .join("&");
     if cleaned == query {
-        return value.to_owned();
+        return input.to_owned();
     }
-    if cleaned.is_empty() {
-        format!("{base}{fragment}")
-    } else {
-        format!("{base}?{cleaned}{fragment}")
+    let start = input.len() - input.trim_start().len();
+    let mut output = String::with_capacity(input.len());
+    output.push_str(&input[..start]);
+    output.push_str(base);
+    if !cleaned.is_empty() {
+        output.push('?');
+        output.push_str(&cleaned);
     }
+    output.push_str(fragment);
+    output.push_str(&input[start + value.len()..]);
+    output
 }
 
 #[cfg(test)]
@@ -171,6 +178,25 @@ mod tests {
         );
         assert_eq!(unique_lines("").as_deref(), Some(""));
     }
+    #[test]
+    fn url_cleanup_preserves_outer_whitespace_and_literal_text() {
+        assert_eq!(
+            clean_url(" https://a.test/?gclid=1\n"),
+            " https://a.test/\n"
+        );
+        assert_eq!(
+            clean_url("\u{a0}https://a.test/?utm_source=x&x=y#ş\r\n"),
+            "\u{a0}https://a.test/?x=y#ş\r\n"
+        );
+        for input in [
+            "  https://a.test/?sig=9&gclid=1 ",
+            " https://a.test/ a?utm_source=q ",
+            " \r\n",
+        ] {
+            assert_eq!(clean_url(input), input);
+        }
+    }
+
     #[test]
     fn signed_urls_are_preserved() {
         let url = "https://x.test/?X-Amz-Signature=example&utm_medium=link";

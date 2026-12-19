@@ -1,6 +1,137 @@
 use super::*;
 
 #[test]
+fn bulk_undo_matches_sequential_positions_for_arbitrary_selection_order() -> TestResult {
+    let mut initial = History::new();
+    let mut ids = Vec::new();
+    for index in 0..37 {
+        ids.push(insert(&mut initial, &format!("Kart {index}"))?);
+    }
+    assert!(initial.assign_board(ids[10], "Özel"));
+    assert!(initial.set_locked("Özel", true));
+    assert!(initial.assign_board(ids[15], "Proje"));
+    for stride in [1, 2, 7, 13, 36] {
+        for len in [5, 17, 36, 37] {
+            let mut selection: Vec<_> = (0..len).map(|n| ids[n * stride % 37]).collect();
+            selection.extend([ids[0], ids[10], u64::MAX]);
+            let mut reference = initial.clone();
+            let mut batch = initial.clone();
+            let one: Vec<_> = selection
+                .iter()
+                .filter_map(|&id| reference.take(id))
+                .collect();
+            let many = batch.take_many(&selection);
+            assert_eq!(one.len(), many.len());
+            assert_eq!(
+                batch.search("", Filter::All),
+                reference.search("", Filter::All)
+            );
+            let latest = insert(&mut batch, "Arada gelen")?;
+            let restored = batch.restore_many(many);
+            let mut expected = Vec::new();
+            for token in one.into_iter().rev() {
+                assert!(reference.restore(token));
+            }
+            expected.push(latest);
+            expected.extend(reference.search("", Filter::All));
+            assert_eq!(batch.search("", Filter::All), expected);
+            let mut order = selection[..len].to_vec();
+            order.retain(|&id| id != ids[10]);
+            assert_eq!(
+                restored,
+                order
+                    .into_iter()
+                    .rev()
+                    .map(|id| (id, id))
+                    .collect::<Vec<_>>()
+            );
+            assert_eq!(batch.search("pano:proje", Filter::Pinned), [ids[15]]);
+            assert!(batch.is_locked(ids[10]));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn bulk_undo_maps_recopies_and_respects_capacity_and_expiry() -> TestResult {
+    let mut h = History::new();
+    let mut ids = Vec::new();
+    for n in 0..7 {
+        ids.push(insert(&mut h, &format!("Kart {n}"))?);
+    }
+    assert!(h.assign_board(ids[2], "İş"));
+    h.entries[0].timestamp = 1;
+    let removed = h.take_many(&ids);
+    let recopy = insert(&mut h, "Kart 2")?;
+    let locked = insert(&mut h, "Kart 5")?;
+    assert!(h.assign_board(locked, "Gizli"));
+    assert!(h.set_locked("Gizli", true));
+    h.settings.limit = 4;
+    assert_eq!(
+        h.restore_many(removed),
+        [(ids[4], ids[4]), (ids[3], ids[3]), (ids[2], recopy)]
+    );
+    assert_eq!(h.search("", Filter::All), [recopy, ids[4], ids[3]]);
+    assert_eq!(h.search("pano:is", Filter::Pinned), [recopy]);
+    assert!(h.is_locked(locked));
+    assert_eq!(h.items().len(), 4);
+    Ok(())
+}
+
+#[test]
+fn bulk_undo_reuses_current_board_spelling_without_losing_labels_or_rich_text() -> TestResult {
+    let mut h = History::new();
+    let original = insert(&mut h, "Düz")?;
+    assert!(h.assign_board(original, "İş"));
+    assert!(h.rename(original, "Geçmiş"));
+    h.entries[0].board = "  İş  ".into();
+    let mut ids = vec![original];
+    for n in 0..5 {
+        ids.push(insert(&mut h, &format!("Kart {n}"))?);
+    }
+    let removed = h.take_many(&ids);
+    let current = insert(&mut h, "Güncel")?;
+    assert!(h.assign_board(current, "IS"));
+    assert_eq!(h.restore_many(removed).len(), ids.len());
+    assert_eq!(h.get(original).ok_or("old board")?.board, "IS");
+    assert_eq!(h.search("ad:geçmiş pano:iş", Filter::Pinned), [original]);
+
+    let removed = h.take_many(&ids);
+    let rich = h
+        .push(
+            Content::Text {
+                plain: "Düz".into(),
+                rich: Some(Rich::Html(b"<b>text</b>".to_vec())),
+            },
+            "Safari".into(),
+        )
+        .ok_or("rich")?;
+    assert_eq!(h.restore_many(removed).len(), ids.len());
+    assert_eq!(h.search("Düz", Filter::All), [rich, original]);
+    assert_eq!(h.search("tür:biçimli", Filter::All), [rich]);
+    assert_eq!(h.search("ad:geçmiş pano:iş", Filter::Pinned), [original]);
+    Ok(())
+}
+
+#[test]
+fn bulk_undo_compares_full_text_on_matching_payload_samples() -> TestResult {
+    let mut h = History::new();
+    let mut ids = Vec::new();
+    for n in 0..7 {
+        // The byte that differs falls between the head and middle samples.
+        ids.push(insert(
+            &mut h,
+            &format!("{}{n}{}", "a".repeat(80), "b".repeat(320)),
+        )?);
+    }
+    let removed = h.take_many(&ids);
+    assert_eq!(h.restore_many(removed).len(), ids.len());
+    ids.reverse();
+    assert_eq!(h.search("", Filter::All), ids);
+    Ok(())
+}
+
+#[test]
 fn board_names_pin_reuse_and_unassign() -> TestResult {
     let archive = TempArchive::create()?;
     let mut h = History::new();

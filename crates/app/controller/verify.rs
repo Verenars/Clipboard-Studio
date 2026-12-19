@@ -2,6 +2,11 @@
 //! --check-ui. The public board, direct paste and saved state are never used.
 use super::*;
 
+mod draft;
+mod image;
+mod keyboard;
+mod preview;
+
 pub fn check_ui() -> Result<(), String> {
     check(
         access(|a| a.native.status_ready()),
@@ -30,6 +35,7 @@ pub fn check_ui() -> Result<(), String> {
         check(with(|a| a.browse.ids.len()) == count, "AppKit menü eylemi")?;
     }
     check_click()?;
+    keyboard::check_shortcuts()?;
     let outcome = with(|a| Some(run(a))).ok_or("Denetleyici yok")?;
     with(App::hide);
     outcome
@@ -272,7 +278,17 @@ fn run(a: &mut App) -> Result<(), String> {
         "Ayar menüleri",
     )?;
     snapshot(a, "settings")?;
+    let exclusions = a.history.settings.excluded.clone();
+    if let Some(Page::Settings(page)) = a.page() {
+        page.excluded
+            .setStringValue(ns_string!("Deneme A, Deneme B"));
+    }
     a.command(COMPACT);
+    check(
+        matches!(a.page(), Some(Page::Settings(p)) if p.excluded.stringValue().to_string() == "Deneme A, Deneme B")
+            && a.history.settings.excluded == exclusions,
+        "Başka ayar değişince hariç tutma listesini kaydetmeden koru",
+    )?;
     a.command(SETTINGS);
     check(
         a.history.settings.compact && matches!(a.page(), Some(Page::Shelf(_))),
@@ -409,9 +425,65 @@ fn run(a: &mut App) -> Result<(), String> {
         "HEX dönüşümü",
     )?;
     a.command(ESCAPE);
+    check_calendar_refresh(a)?;
+    image::check_selection(a)?;
+    draft::check_resume(a)?;
+    preview::check_reuse(a)?;
+    check_queue_undo(a)?;
     println!(
-        "Biçimli metin, taslak, seçili metin, geri alma, süreli mola, kaydırma ve renkler doğrulandı."
+        "Klavye, seçim, taslak, ayarlar, takvim, önizleme, kuyruk, geri alma ve görsel işlemleri doğrulandı."
     );
+    Ok(())
+}
+
+fn check_queue_undo(a: &mut App) -> Result<(), String> {
+    a.command(STACK_CLEAR);
+    a.command(TAB);
+    let ids = a
+        .browse
+        .ids
+        .first_chunk::<4>()
+        .copied()
+        .ok_or("Dört örnek kart gerekiyor.")?;
+    a.browse.marked = ids[..3].to_vec();
+    a.command(ENQUEUE);
+    a.browse.choose(1, false, false);
+    a.command(DELETE);
+    check(
+        a.browse.stack == [ids[0], ids[2]],
+        "Silinen kartı sıradan çıkar",
+    )?;
+    a.browse.stack.push(ids[3]);
+    a.command(UNDO);
+    check(
+        a.browse.stack == ids,
+        "Sonradan eklenen kartı ve geri alınanın sırasını koru",
+    )?;
+    a.browse.choose(1, false, false);
+    a.command(DELETE);
+    a.command(STACK_CLEAR);
+    a.command(UNDO);
+    check(a.browse.stack.is_empty(), "Boşaltılmış sırayı geri getirme")
+}
+
+/// Simulate a calendar change without keeping the test open until midnight.
+fn check_calendar_refresh(a: &mut App) -> Result<(), String> {
+    a.command(CLEAR_SEARCH);
+    a.browse.query = "tarih:dün".into();
+    a.browse.refresh(&a.history, true, |_, _| Some(0..u64::MAX));
+    let expected = a
+        .history
+        .search_with_calendar(&a.browse.query, Filter::All, "", calendar::day);
+    check(a.browse.ids != expected, "Takvim değişimi için örnek liste")?;
+    a.last_housekeeping = Instant::now()
+        .checked_sub(Duration::from_secs(61))
+        .ok_or("Bakım saati oluşturulamadı.")?;
+    a.tick();
+    check(
+        a.browse.ids == expected,
+        "Açık panelde tarih filtresini güncelle",
+    )?;
+    a.command(CLEAR_SEARCH);
     Ok(())
 }
 

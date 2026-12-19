@@ -162,6 +162,10 @@ impl Editor {
             return;
         };
         if value == result {
+            if action == CLEAN_URL {
+                self.message
+                    .setStringValue(ns_string!("URL değiştirilmedi."));
+            }
             return;
         }
         let replacement = NSString::from_str(&result);

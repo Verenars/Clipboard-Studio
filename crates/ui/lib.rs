@@ -71,9 +71,20 @@ pub enum Page {
     Editor(editor::Editor),
 }
 
+// Payloads are immutable for an ID. Duplicate captures can change the
+// displayed source without changing that ID. Age is not shown in previews.
+struct PreviewKey {
+    id: u64,
+    source: Box<str>,
+    pinned: bool,
+    direct: bool,
+    dark: bool,
+}
+
 pub struct Panel {
     window: Obj<Window>,
     pub page: Page,
+    preview: Option<PreviewKey>,
 }
 
 impl Panel {
@@ -104,10 +115,12 @@ impl Panel {
         Self {
             window,
             page: Page::Preview,
+            preview: None,
         }
     }
 
-    fn replace(&self, frame: NSRect) -> Obj<Surface> {
+    fn replace(&mut self, frame: NSRect) -> Obj<Surface> {
+        self.preview = None;
         if self.window.styleMask().contains(NSWindowStyleMask::Titled) {
             self.window.setStyleMask(
                 NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
@@ -137,7 +150,7 @@ impl Panel {
         body
     }
 
-    fn center(&self, width: f64, height: f64) -> Obj<Surface> {
+    fn center(&mut self, width: f64, height: f64) -> Obj<Surface> {
         let f = shelf::screen(self.window.mtm());
         self.replace(rect(
             f.origin.x + ((f.size.width - width) * 0.5).floor(),
@@ -202,6 +215,7 @@ impl Panel {
         status: &str,
         login_enabled: bool,
     ) {
+        self.preview = None;
         self.window.makeFirstResponder(None);
         if !self.window.styleMask().contains(NSWindowStyleMask::Titled) {
             self.window.setStyleMask(
@@ -258,8 +272,29 @@ impl Panel {
                 let body = self.center(500., 208.);
                 Page::Board(pages::Board::new(&body, target, history, entry))
             } else {
+                // Keep the live text selection, scroll position and Quick Look
+                // session through unrelated captures and status updates.
+                if let Some(key) = &self.preview
+                    && key.id == entry.id
+                    && key.direct == direct
+                    && key.pinned == entry.pinned
+                    && key.source.as_ref() == entry.source
+                    && self
+                        .window
+                        .contentView()
+                        .is_some_and(|v| dark(&v) == key.dark)
+                {
+                    return;
+                }
                 let body = self.center(760., 486.);
                 pages::preview(&body, target, entry, direct);
+                self.preview = Some(PreviewKey {
+                    id: entry.id,
+                    source: entry.source.as_str().into(),
+                    pinned: entry.pinned,
+                    direct,
+                    dark: dark(&body),
+                });
                 Page::Preview
             };
         }

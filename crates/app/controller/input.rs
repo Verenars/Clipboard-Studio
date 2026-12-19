@@ -24,19 +24,76 @@ pub fn scroll(e: &NSEvent) -> bool {
         let steps = a.wheel.trunc() as isize;
         if steps != 0 {
             a.wheel -= steps as f64;
-            a.browse.unmark();
-            a.browse.step(steps);
-            a.render_selection()
+            a.scroll_cards(steps);
         }
         true
     })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Key {
+    Symbol(char),
+    Physical(u16),
+}
+
+use Key::{Physical, Symbol};
+
+/// Interpret printable Command shortcuts in the active keyboard layout.
+/// Keep navigation keys physical. Shift may turn a number into punctuation.
+fn shortcut(code: u16, symbol: Option<char>) -> Key {
+    if let Some(ch) = symbol
+        && (ch.is_ascii_alphanumeric() || matches!(ch, '[' | ']' | ','))
+    {
+        return Symbol(ch.to_ascii_lowercase());
+    }
+    if let Some(i) = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+        .iter()
+        .position(|k| *k == code)
+    {
+        return Symbol(char::from(b'1' + i as u8));
+    }
+    // Preserve the conventional positions on non-Latin layouts, but never
+    // infer a quit request from a physical letter key alone.
+    if symbol.is_some_and(|ch| ch.is_alphabetic() && !ch.is_ascii()) {
+        let fallback = match code {
+            0 => 'a',
+            1 => 's',
+            3 => 'f',
+            6 => 'z',
+            7 => 'x',
+            8 => 'c',
+            9 => 'v',
+            13 => 'w',
+            14 => 'e',
+            15 => 'r',
+            17 => 't',
+            30 => ']',
+            31 => 'o',
+            33 => '[',
+            35 => 'p',
+            38 => 'j',
+            45 => 'n',
+            _ => return Physical(code),
+        };
+        return Symbol(fallback);
+    }
+    Physical(code)
 }
 
 pub fn key(e: &NSEvent) -> bool {
     let flags = e.modifierFlags();
     let cmd = flags.contains(Flags::Command);
     let shift = flags.contains(Flags::Shift);
-    let code = e.keyCode();
+    let code = if cmd {
+        let symbol = e.charactersIgnoringModifiers().and_then(|s| {
+            (s.length() == 1)
+                .then(|| char::from_u32(u32::from(s.characterAtIndex(0))))
+                .flatten()
+        });
+        shortcut(e.keyCode(), symbol)
+    } else {
+        Physical(e.keyCode())
+    };
     let writing = with(|a| {
         if let Some(Page::Editor(page)) = a.page() {
             Some((page.text.clone(), page.rename))
@@ -46,10 +103,10 @@ pub fn key(e: &NSEvent) -> bool {
     });
     if let Some((text, rename)) = writing {
         match (cmd, code) {
-            (_, 53) => command(ESCAPE),
-            (true, 36 | 76) if shift && !rename => command(USE_DRAFT),
-            (_, 36 | 76) if cmd || rename => command(COMMIT),
-            (true, 6) => {
+            (_, Physical(53)) => command(ESCAPE),
+            (true, Physical(36 | 76)) if shift && !rename => command(USE_DRAFT),
+            (_, Physical(36 | 76)) if cmd || rename => command(COMMIT),
+            (true, Symbol('z')) => {
                 if let Some(manager) = text.undoManager() {
                     if shift && manager.canRedo() {
                         manager.redo();
@@ -58,8 +115,8 @@ pub fn key(e: &NSEvent) -> bool {
                     }
                 }
             }
-            (true, 13) => command(CLOSE),
-            (true, 12) => command(QUIT),
+            (true, Symbol('w')) => command(CLOSE),
+            (true, Symbol('q')) => command(QUIT),
             (true, _) => return text_action(&text, code),
             _ => return false,
         }
@@ -67,7 +124,8 @@ pub fn key(e: &NSEvent) -> bool {
     }
     if cmd
         && let Some(text) = with(|a| a.panel.as_ref().and_then(Panel::preview_text))
-        && (code == 0 || (code == 8 && text.selectedRange().length > 0))
+        && (code == Symbol('a')
+            || (code == Symbol('c') && !shift && text.selectedRange().length > 0))
     {
         return text_action(&text, code);
     }
@@ -77,10 +135,10 @@ pub fn key(e: &NSEvent) -> bool {
         // The field editor is retained through the complete editing action.
         unsafe {
             match code {
-                0 => field.selectAll(None),
-                7 => field.cut(None),
-                8 => field.copy(None),
-                9 => field.paste(None),
+                Symbol('a') => field.selectAll(None),
+                Symbol('x') => field.cut(None),
+                Symbol('c') if !shift && field.selectedRange().length > 0 => field.copy(None),
+                Symbol('v') => field.paste(None),
                 _ => return key_action(code, cmd, shift, true, e),
             }
         }
@@ -89,22 +147,22 @@ pub fn key(e: &NSEvent) -> bool {
     key_action(code, cmd, shift, editor.is_some(), e)
 }
 
-fn text_action(text: &NSTextView, code: u16) -> bool {
+fn text_action(text: &NSTextView, code: Key) -> bool {
     // SAFETY: Standard NSText actions accept a nil sender. The retained editor
     // remains live until the action completes.
     unsafe {
         match code {
-            0 => text.selectAll(None),
-            7 => text.cut(None),
-            8 => text.copy(None),
-            9 => text.paste(None),
+            Symbol('a') => text.selectAll(None),
+            Symbol('x') => text.cut(None),
+            Symbol('c') => text.copy(None),
+            Symbol('v') => text.paste(None),
             _ => return false,
         }
     }
     true
 }
 
-fn key_action(code: u16, cmd: bool, shift: bool, editing: bool, e: &NSEvent) -> bool {
+fn key_action(code: Key, cmd: bool, shift: bool, editing: bool, e: &NSEvent) -> bool {
     let (shelf, settings, board, preview) = with(|a| {
         (
             matches!(a.page(), Some(Page::Shelf(_))),
@@ -114,87 +172,72 @@ fn key_action(code: u16, cmd: bool, shift: bool, editing: bool, e: &NSEvent) -> 
         )
     });
     let tag = match (cmd, code) {
-        (_, 53) => ESCAPE,
-        (true, 13) => CLOSE,
-        (true, 12) => QUIT,
-        (true, 43) => SETTINGS,
-        (true, 17) => PAUSE,
-        (false, 36 | 76) if settings => EXCLUDE,
-        (false, 36 | 76) if board => SAVE_BOARD,
+        (_, Physical(53)) => ESCAPE,
+        (true, Symbol('w')) => CLOSE,
+        (true, Symbol('q')) => QUIT,
+        (true, Symbol(',')) => SETTINGS,
+        (true, Symbol('t')) => PAUSE,
+        (false, Physical(36 | 76)) if settings => EXCLUDE,
+        (false, Physical(36 | 76)) if board => SAVE_BOARD,
         _ if settings || board => return false,
-        (true, 1) if shelf && e.modifierFlags().contains(Flags::Option) => RECORD_QUEUE,
-        (true, 3) if editing && shelf => FILTERS,
-        (true, 3) if shelf => SEARCH,
-        (true, 51 | 123 | 124 | 6) if editing => return false,
-        (true, 0) => ALL,
-        (true, 6) => UNDO,
-        (true, 38) if shelf => SMART,
-        (true, 14) if shift => MERGE,
-        (true, 14) => EDIT,
-        (true, 15) => RENAME,
-        (true, 31) => OPEN_ORIGINAL,
-        (true, 8) if shift => ENQUEUE,
-        (true, 33) => STACK_LEFT,
-        (true, 30) => STACK_RIGHT,
-        (true, 35) => PIN,
-        (true, 45) if shift => ASSIGN,
-        (true, 45) => NEW,
-        (true, 8) => COPY,
-        (true, 51) => DELETE,
-        (true, 123) if shelf => PREVIOUS_TAB,
-        (true, 124) if shelf => NEXT_TAB,
-        (true, 126) => FIRST,
-        (true, 125) => LAST,
-        (true, _) => {
-            let digit = e
-                .charactersIgnoringModifiers()
-                .and_then(|s| s.to_string().parse::<isize>().ok());
-            let Some(n @ 1..=9) = digit else {
-                if let Some(i) = [18, 19, 20, 21, 23, 22, 26, 28, 25]
-                    .iter()
-                    .position(|k| *k == code)
-                {
-                    command(if shift {
-                        QUICK_PLAIN + i as isize
-                    } else {
-                        QUICK + i as isize
-                    });
-                    return true;
-                }
-                return false;
-            };
+        (true, Symbol('s')) if shelf && e.modifierFlags().contains(Flags::Option) => RECORD_QUEUE,
+        (true, Symbol('f')) if editing && shelf => FILTERS,
+        (true, Symbol('f')) if shelf => SEARCH,
+        (true, Physical(51 | 123 | 124) | Symbol('z')) if editing => return false,
+        (true, Symbol('a')) => ALL,
+        (true, Symbol('z')) => UNDO,
+        (true, Symbol('j')) if shelf => SMART,
+        (true, Symbol('e')) if shift => MERGE,
+        (true, Symbol('e')) => EDIT,
+        (true, Symbol('r')) => RENAME,
+        (true, Symbol('o')) => OPEN_ORIGINAL,
+        (true, Symbol('c')) if shift => ENQUEUE,
+        (true, Symbol('[')) => STACK_LEFT,
+        (true, Symbol(']')) => STACK_RIGHT,
+        (true, Symbol('p')) => PIN,
+        (true, Symbol('n')) if shift => ASSIGN,
+        (true, Symbol('n')) => NEW,
+        (true, Symbol('c')) => COPY,
+        (true, Physical(51)) => DELETE,
+        (true, Physical(123)) if shelf => PREVIOUS_TAB,
+        (true, Physical(124)) if shelf => NEXT_TAB,
+        (true, Physical(126)) => FIRST,
+        (true, Physical(125)) => LAST,
+        (true, Symbol(n @ '1'..='9')) => {
+            let slot = n as isize - '1' as isize;
             if shift {
-                QUICK_PLAIN + n - 1
+                QUICK_PLAIN + slot
             } else {
-                QUICK + n - 1
+                QUICK + slot
             }
         }
-        (false, 36 | 76) => {
+        (true, _) => return false,
+        (false, Physical(36 | 76)) => {
             if shift {
                 PLAIN
             } else {
                 USE
             }
         }
-        (false, 48) if shelf => {
+        (false, Physical(48)) if shelf => {
             if editing {
                 FOCUS
             } else {
                 SEARCH
             }
         }
-        (false, 125) => NEXT,
-        (false, 126) => PREVIOUS,
-        (false, 123) if shift && !editing => EXTEND_PREV,
-        (false, 124) if shift && !editing => EXTEND_NEXT,
-        (false, 123) if !editing => PREVIOUS,
-        (false, 124) if !editing => NEXT,
-        (false, 116) => PAGE_UP,
-        (false, 121) => PAGE_DOWN,
-        (false, 115) if !editing => FIRST,
-        (false, 119) if !editing => LAST,
-        (false, 51 | 117) if !editing => DELETE,
-        (false, 49) if !editing || preview => PREVIEW,
+        (false, Physical(125)) => NEXT,
+        (false, Physical(126)) => PREVIOUS,
+        (false, Physical(123)) if shift && !editing => EXTEND_PREV,
+        (false, Physical(124)) if shift && !editing => EXTEND_NEXT,
+        (false, Physical(123)) if !editing => PREVIOUS,
+        (false, Physical(124)) if !editing => NEXT,
+        (false, Physical(116)) => PAGE_UP,
+        (false, Physical(121)) => PAGE_DOWN,
+        (false, Physical(115)) if !editing => FIRST,
+        (false, Physical(119)) if !editing => LAST,
+        (false, Physical(51 | 117)) if !editing => DELETE,
+        (false, Physical(49)) if !editing || preview => PREVIEW,
         _ => {
             if shelf
                 && !editing
@@ -202,12 +245,17 @@ fn key_action(code: u16, cmd: bool, shift: bool, editing: bool, e: &NSEvent) -> 
                 && e.characters()
                     .is_some_and(|s| s.to_string().chars().any(|c| !c.is_control()))
             {
-                command(SEARCH)
+                with(App::continue_search)
             }
             return false;
         }
     };
-    if !e.isARepeat() || matches!(tag, PREVIOUS | NEXT | PAGE_UP | PAGE_DOWN) {
+    if !e.isARepeat()
+        || matches!(
+            tag,
+            PREVIOUS | NEXT | PAGE_UP | PAGE_DOWN | EXTEND_NEXT | EXTEND_PREV
+        )
+    {
         command(tag)
     }
     true
@@ -389,6 +437,12 @@ pub fn apply_filter(token: &str) {
 }
 
 impl App {
+    /// Scrolling moves the viewport without cancelling a multi-selection.
+    pub(super) fn scroll_cards(&mut self, steps: isize) {
+        self.browse.step(steps);
+        self.render_selection();
+    }
+
     pub(super) fn insert_filter(&mut self, token: &str) {
         if !matches!(self.page(), Some(Page::Shelf(_))) {
             return;
@@ -400,12 +454,15 @@ impl App {
         self.browse.queuing = false;
         self.browse.query = filtered(&self.browse.query, token);
         self.refresh(true);
+        self.continue_search();
+    }
+
+    /// AppKit selects the entire field on focus. Typing on the shelf should
+    /// extend the current query, including non-BMP characters, at its end.
+    fn continue_search(&mut self) {
         self.command(SEARCH);
         if let Some(editor) = self.panel.as_ref().and_then(Panel::editor) {
-            editor.setSelectedRange(objc2_foundation::NSRange::new(
-                self.browse.query.encode_utf16().count(),
-                0,
-            ));
+            editor.setSelectedRange(objc2_foundation::NSRange::new(editor.string().length(), 0));
         }
     }
 }
@@ -423,16 +480,9 @@ fn filtered(query: &str, token: &str) -> String {
         _ => 0,
     };
     let group = family(token);
-    let mut quoted = false;
-    let mut text = String::new();
-    for term in query
-        .split(|ch: char| {
-            if ch == '"' {
-                quoted = !quoted;
-            }
-            !quoted && ch.is_whitespace()
-        })
-        .filter(|term| !term.is_empty() && (group == 0 || family(term) != group))
+    let mut text = String::with_capacity(query.len() + token.len() + 2);
+    for term in
+        clipboard_core::search_tokens(query).filter(|term| group == 0 || family(term) != group)
     {
         text.push_str(term);
         text.push(' ');
@@ -445,6 +495,17 @@ fn filtered(query: &str, token: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_symbols_follow_the_layout_without_guessing_quit() {
+        assert_eq!(shortcut(12, Some('a')), Symbol('a'));
+        assert_eq!(shortcut(12, Some('F')), Symbol('f'));
+        assert_eq!(shortcut(12, Some('й')), Physical(12));
+        assert_eq!(shortcut(0, Some('q')), Symbol('q'));
+        assert_eq!(shortcut(18, Some('!')), Symbol('1'));
+        assert_eq!(shortcut(8, Some('с')), Symbol('c'));
+        assert_eq!(shortcut(123, None), Physical(123));
+    }
 
     #[test]
     fn click_only_commits_once_and_keeps_selection_gestures() {
@@ -460,6 +521,14 @@ mod tests {
 
     #[test]
     fn replaces_one_filter_preserving_spaces_and_quoted_words() {
+        assert_eq!(
+            filtered("app:“Visual Studio Code” rapor tarih:dün", "app:Notlar"),
+            "rapor tarih:dün app:Notlar "
+        );
+        assert_eq!(
+            filtered("„rapor tür:renk taslak” tür:metin", "tür:kod"),
+            "„rapor tür:renk taslak” tür:kod "
+        );
         assert_eq!(
             filtered(
                 r#"app:"Visual Studio" "ad:örnek rapor" son:1g"#,

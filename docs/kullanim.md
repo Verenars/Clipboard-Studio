@@ -36,25 +36,25 @@ Panelin üst kenarını aşağı sürükleyerek kompakt görünüme geçin. Yuka
 | Page Up ve Page Down | Bir ekranlık kart grubu kadar ilerler veya geri gider. |
 | ⌘← ve ⌘→ | Geçmiş, sabitler ve içerik türleri arasında geçiş yapar. |
 | ⇧← ve ⇧→ veya ⇧ ile tıklama | Seçimi aralık halinde genişletir. |
-| ⌘ ile tıklama veya ⌘A | Tek tek kart seçer veya listedeki tüm sonuçları seçer. |
+| ⌘ ile tıklama veya ⌘A | Tek tek kart seçer veya listedeki tüm sonuçları seçer. Tekerlek veya izleme dörtgeniyle kaydırırken seçim korunur. |
 | Boşluk | Önizlemeyi açar veya kapatır. Uygun tekil dosyalar macOS Hızlı Bakış ile gösterilir. |
 | ↩ veya ⇧↩ | Seçimi kayıtlı biçiminde veya düz metin olarak kullanır. |
 | ⌘1 … ⌘9 | Üzerinde ilgili numara görünen kartı kullanır. ⇧ ekleyerek düz metni seçebilirsiniz. |
-| ⌘C | Tek tıkla yapıştırma açıkken de seçimi yalnızca kopyalar. |
+| ⌘C | Arama alanında seçili metni, seçim yoksa kartları kopyalar. Hedef uygulamaya yapıştırmaz. |
 | ⌘O | Bağlantıyı uygun uygulamada açar veya dosyaları Finder’da gösterir. |
 | ⌘F veya yazmaya başlama | Aramayı başlatır. ⌘F’ye ikinci kez basınca filtreler açılır. Tab ile arama ve kartlar arasında geçiş yapabilirsiniz. |
 | ⌘J | Uygulamaya göre önerilen sıralamayla kronolojik sıra arasında geçiş yapar. |
 | ⌘N, ⌘E, ⌘R | Yeni metin oluşturur, metni düzenler veya karta ad verir. Editörde ⌘↩ ile kaydedin. |
 | ⇧⌘E | Seçtiğiniz metinleri, kodları ve bağlantıları seçim sırasıyla yeni bir taslakta birleştirir. |
 | ⇧⌘↩ | Düzenleyicideki taslağı kaydetmeden kullanır. Orijinal kart ve yapıştırma sırası korunur. |
-| ⌘P veya iğne simgesi | Sabitler veya sabitlemeyi kaldırır. Karma bir seçimde önce tümünü sabitler. Sabitlemeyi kaldırmak kartın pano üyeliğini de siler. |
+| ⌘P veya iğne simgesi | Sabitler veya sabitlemeyi kaldırır. Karma bir seçimde önce tümünü sabitler. Sabitlemeyi kaldırmak kartın pano üyeliğini de siler. Saklama sınırları nedeniyle kartlar hemen silinecekse önce onay ister. |
 | ⇧⌘N | Seçimi mevcut veya yeni bir panoya sabitler. |
 | ⌥⌘S | Yeni kopyaları sıraya eklemeye başlar veya eklemeyi bitirir. |
-| ⇧⌘C | Seçimi geçici yapıştırma sırasına ekler. |
+| ⇧⌘C | Arama alanındayken de seçilen kartları geçici yapıştırma sırasına ekler. |
 | ⌫ veya Delete | Geçmişte seçili kartları siler. Çoklu silme için onay ister. Sıra görünümünde seçimi yalnızca sıradan çıkarır. |
-| ⌘Z | Son seçim silme işlemini 10 saniye içinde geri alır. Süre ve kapasite sınırları geçerlidir. |
+| ⌘Z | Geçmişten silinen son seçimi 10 saniye içinde geri alır. Kartlar, açıkça boşaltmadığınız sürece yapıştırma sırasına da döner. Süre ve kapasite sınırları geçerlidir. |
 | ⌘T | Kaydı duraklatır veya sürdürür. Duraklatma sırasında kopyalanan son öğe atlanır. |
-| Esc | Önce alt ekrandan döner, varsa aramayı temizler, ardından paneli kapatır. |
+| Esc | Her basışta sırasıyla alt ekrandan döner, aramayı temizler, sıra veya pano görünümünden çıkar ve paneli kapatır. |
 | ⌘, · ⌘W · ⌘Q | Sırasıyla ayarları açar, paneli kapatır veya uygulamadan çıkar. |
 
 ### Süreli duraklatma
@@ -67,10 +67,12 @@ Menü çubuğundaki simgeye sağ tıklayarak **5 dakika**, **15 dakika** veya **
 
 ### Metin, renk ve bağlantı araçları
 
+Başka bir uygulamaya geçer veya paneli kısayolla gizlerseniz son metin taslağınız ve imleç konumunuz en fazla 10 dakika bellekte kalır. Paneli tekrar açınca kaldığınız yerden devam edebilirsiniz. Taslak diske yazılmaz. Kart adı, kilitli pano içeriği, 8 MiB üzerindeki metinler ve düzenleyicinin geri alma geçmişi saklanmaz. **Esc**, **⌘W** veya **Vazgeç** ile düzenlemeyi sonlandırırsanız taslak atılır.
+
 - Düzenleyicide seçim varsa işlem o bölüme uygulanır. Seçim yoksa metnin tamamı kullanılır. Kırpma, Türkçe büyük ve küçük harf, tek satır, takip parametrelerini temizleme ve yinelenen satırları tekilleştirme seçenekleri bulunur. **⌘Z** ve **⇧⌘Z** ile geri alın ya da yineleyin.
 - **Kaydet** metni değiştirdiğinizde düz metin olarak kaydeder. İçerik değişmezse HTML veya RTF biçimi korunur. **⌘R** ile yalnızca kartın adını değiştirebilirsiniz. Kart adı en fazla 120 karakterdir.
 - **⇧⌘↩** taslağın düz metnini sistem panosuna yazar. Hedef izni varsa yapıştırır. Geçmişteki özgün metin aynı kalır. **Vazgeç** taslağı atar.
-- **URL temizle** yaygın izleme parametrelerini ayıklar. Bilinen imza parametrelerini içeren bağlantıları değiştirmez. Her bağlantı biçimini tanıyamaz. Kaydetmeden önce sonucu kontrol edin.
+- **URL temizle** yaygın izleme parametrelerini ayıklar. Başlangıç ve bitişteki boşlukları ve satır sonlarını korur. Bilinen imza parametrelerini içeren bağlantıları değiştirmez. Her bağlantı biçimini tanıyamaz. Kaydetmeden önce sonucu kontrol edin.
 - `#3AF` veya `#33AAFF` gibi renk kartlarında **Boşluk** ile büyük renk önizlemesi açılır. Kart menüsünden RGB ya da HEX biçimiyle yeni bir taslak oluşturabilirsiniz.
 
 **Görseller.** Kart menüsündeki **Görseldeki metni çıkar** komutu Apple Vision ile bu Mac’te çalışır ve tanınan metni geçmişe ekler. Görsel metni ancak bu işlemden sonra aranabilir. **90° sağa döndür** karttaki görseli döndürülmüş PNG ile değiştirir. Bu işlemler tek kareli PNG ve TIFF görsellerinde, en fazla 24 milyon piksel ve kenar başına 16.384 piksel sınırıyla çalışır. Yüksek bit derinliğinde 96 MiB işleme tamponunu aşacak görseller reddedilir.

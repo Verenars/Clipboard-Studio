@@ -19,6 +19,7 @@ pub(super) enum Term<'a> {
     Rich,
     Since(u64),
     Day(Range<u64>),
+    RelativeDay(Range<u64>),
     Invalid,
 }
 
@@ -65,15 +66,11 @@ fn age_seconds(value: &str) -> Option<u64> {
     number.parse::<u64>().ok()?.checked_mul(seconds)
 }
 
-fn is_quote(ch: char) -> bool {
-    matches!(ch, '"' | '“' | '”' | '„')
-}
-
 fn term(token: &str, now: u64, calendar: Calendar) -> Term<'_> {
     let Some((key, value)) = token.split_once(':') else {
-        return Term::Word(token.trim_matches(is_quote));
+        return Term::Word(token.trim_matches(crate::SEARCH_QUOTES));
     };
-    let value = value.trim_matches(is_quote);
+    let value = value.trim_matches(crate::SEARCH_QUOTES);
     if value.is_empty() {
         return Term::Word(token);
     }
@@ -101,22 +98,22 @@ fn term(token: &str, now: u64, calendar: Calendar) -> Term<'_> {
         }),
         "tarih" | "date" => calendar(value, now)
             .filter(|range| !range.is_empty())
-            .map_or(Term::Invalid, Term::Day),
+            .map_or(Term::Invalid, |day| {
+                // The host accepts ISO dates or relative names. Only the
+                // latter change their meaning across local midnight.
+                if value.starts_with(|c: char| c.is_ascii_digit()) {
+                    Term::Day(day)
+                } else {
+                    Term::RelativeDay(day)
+                }
+            }),
         // A URL, code fragment, or quoted literal may contain colons.
-        _ => Term::Word(token.trim_matches(is_quote)),
+        _ => Term::Word(token.trim_matches(crate::SEARCH_QUOTES)),
     }
 }
 
 pub(super) fn parse(query: &str, now: u64, calendar: Calendar) -> Vec<Clause<'_>> {
-    let mut quoted = false;
-    let mut clauses: Vec<_> = query
-        .split(|ch: char| {
-            if is_quote(ch) {
-                quoted = !quoted;
-            }
-            ch.is_whitespace() && !quoted
-        })
-        .filter(|s| !s.is_empty())
+    let mut clauses: Vec<_> = crate::search_tokens(query)
         .filter_map(|s| {
             // Preserve literal negative numbers and long command-line flags.
             let excluded = s.strip_prefix('-').filter(|rest| {
