@@ -6,7 +6,7 @@ Hata bildiriminde macOS sürümünü, işlemciyi, Clipboard Studio sürümünü 
 
 - [Geliştirme kılavuzundaki](docs/gelistirme.md) paket sınırlarını koruyun. İş kurallarını arayüzden bağımsız test edin. Gerekli yerel sistem çağrılarını ilgili macOS katmanında tutun.
 - Yeni davranışı test edin. Hata düzeltmelerine, sorun yeniden oluştuğunda başarısız olacak bir test ekleyin. Geçmiş biçimi değişirse eski kayıtların okunabildiğini doğrulayın.
-- `unwrap()` ve `expect()` kullanmayın. Zorunlu `unsafe` bloklarında güvenlik koşullarını `// SAFETY:` açıklamasında belirtin.
+- Üretim kodunda `unwrap()` ve `expect()` kullanmayın; testlerde serbesttir. Zorunlu `unsafe` bloklarında güvenlik koşullarını `// SAFETY:` açıklamasında belirtin.
 - Performans iddialarında aynı derleme profili ve iş yüküyle ölçülen önceki ve yeni sonuçları verin.
 - Pull request içinde kapsamı, gözlenen sonucu ve hangi testleri çalıştırdığınızı yazın. Kişisel pano kayıtları ve imza dosyaları paylaşmayın.
 
