@@ -24,15 +24,13 @@ fn large_clip() -> TestResult {
     let mut history = History::new();
     let text = "rust • clipboard studio ".repeat(320_000);
     assert_eq!(text.len(), 8_320_000);
-    history
-        .push(
-            Content::Text {
-                plain: text,
-                rich: None,
-            },
-            "Notlar".into(),
-        )
-        .ok_or("large clip")?;
+    history.push(
+        Content::Text {
+            plain: text,
+            rich: None,
+        },
+        "Notlar".into(),
+    )?;
     measure(&history, 1);
     Ok(())
 }
@@ -43,15 +41,13 @@ fn full_history() -> TestResult {
     let mut history = History::new();
     let body = "rust • clipboard studio ".repeat(1310);
     for i in 0..500 {
-        history
-            .push(
-                Content::Text {
-                    plain: format!("{i} {body}"),
-                    rich: None,
-                },
-                "Notlar".into(),
-            )
-            .ok_or("full history")?;
+        history.push(
+            Content::Text {
+                plain: format!("{i} {body}"),
+                rich: None,
+            },
+            "Notlar".into(),
+        )?;
     }
     measure(&history, 500);
     Ok(())

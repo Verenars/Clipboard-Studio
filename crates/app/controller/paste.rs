@@ -18,8 +18,7 @@ impl App {
             return;
         }
         if clips.len() != ids.len() || !self.board.write_many(&clips, plain) {
-            self.notice("Bu içerik seçilen biçimde kopyalanamadı.");
-            self.render();
+            self.announce("Bu içerik seçilen biçimde kopyalanamadı.");
             return;
         }
         if self.browse.queuing && !force_copy {
@@ -36,8 +35,7 @@ impl App {
             println!("CARD_CLICK=true READY={}", self.is_direct());
         }
         if self.storage.is_none() && !self.receiver {
-            self.notice("Örnek özel panoya yazıldı. Sistem panosu değişmedi.");
-            self.render();
+            self.announce("Örnek özel panoya yazıldı. Sistem panosu değişmedi.");
             return;
         }
         if !force_copy

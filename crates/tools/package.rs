@@ -186,6 +186,8 @@ fn check_manifest(plist: &Path) -> io::Result<()> {
         ("CFBundleVersion", env!("CARGO_PKG_VERSION")),
         ("CFBundleShortVersionString", env!("CARGO_PKG_VERSION")),
         ("LSMinimumSystemVersion", "26.0"),
+        // Otherwise every launch briefly takes the focus from the front application.
+        ("LSUIElement", "true"),
     ] {
         let result = Command::new("/usr/bin/plutil")
             .args(["-extract", key, "raw"])

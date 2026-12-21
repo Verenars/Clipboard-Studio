@@ -67,7 +67,7 @@ fn archive_roundtrip_is_incremental_and_opt_out_removes_records() -> TestResult 
         },
         Content::Files(vec!["file:///a".into(), "file:///b".into()]),
     ] {
-        h.push(content, "Finder".into()).ok_or("unsupported")?;
+        h.push(content, "Finder".into())?;
     }
     h.toggle_pin(first);
     h.save(&path)?;
@@ -188,8 +188,8 @@ fn reserved_archive_id_is_never_assigned_or_allowed_to_evict() -> TestResult {
     h.settings.limit = 1;
     let id = insert(&mut h, "mevcut")?;
     h.last_id = u64::MAX - 1;
-    assert!(h.push(plain("yeni"), String::new()).is_none());
-    assert!(h.replace(id, plain("değiştir")).is_none());
+    assert!(h.push(plain("yeni"), String::new()).is_err());
+    assert!(h.replace(id, plain("değiştir")).is_err());
     assert_eq!(h.last_id, u64::MAX - 1);
     assert_eq!(h.search("mevcut", Filter::All), [id]);
     Ok(())

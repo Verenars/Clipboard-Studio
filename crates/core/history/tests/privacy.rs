@@ -7,7 +7,7 @@ fn sensitive_and_excluded_copies_leave_no_history() -> TestResult {
     assert!(insert(&mut h, "durdu").is_err());
     h.settings.paused = false;
     h.settings.excluded.push(" EDİTÖR ".into());
-    assert!(h.push(plain("gizli"), "editor".into()).is_none());
+    assert!(h.push(plain("gizli"), "editor".into()).is_err());
     h.settings.excluded.clear();
     h.settings.capture_images = false;
     assert!(
@@ -18,7 +18,7 @@ fn sensitive_and_excluded_copies_leave_no_history() -> TestResult {
             },
             "Foto".into()
         )
-        .is_none()
+        .is_err()
     );
     let marker = "-----BEGIN PRIVATE KEY-----";
     assert!(insert(&mut h, marker).is_err());
@@ -29,18 +29,52 @@ fn sensitive_and_excluded_copies_leave_no_history() -> TestResult {
     Ok(())
 }
 
+/// Pausing stops automatic capture. Text the user saves by hand is refused
+/// only for its content, and the reason reaches the editor.
+#[test]
+fn explicit_cards_ignore_the_pause_but_not_content_limits() -> TestResult {
+    let mut h = History::new();
+    h.settings.paused = true;
+    h.settings.excluded.push("Clipboard Studio".into());
+    let add = |h: &mut History, text: &str| h.add(plain(text), "Clipboard Studio".into());
+    assert!(h.push(plain("kopya"), "Notlar".into()).is_err());
+    let id = add(&mut h, "Yeni metin")?;
+    assert_eq!(h.search("yeni app:clipboard", Filter::All), [id]);
+    assert_eq!(add(&mut h, " \n"), Err(Refusal::Empty));
+    assert_eq!(
+        add(&mut h, &"a".repeat(MAX_CLIP_BYTES + 1)),
+        Err(Refusal::TooLarge)
+    );
+    let long_name = "a".repeat(MAX_APP_BYTES + 1);
+    assert_eq!(
+        h.add(plain("kaynak"), long_name),
+        Err(Refusal::TooLarge),
+        "the archive could not store this name"
+    );
+    let marker = "-----BEGIN PRIVATE KEY-----";
+    assert_eq!(add(&mut h, marker), Err(Refusal::Secret));
+    h.settings.skip_secrets = false;
+    add(&mut h, marker)?;
+
+    let other = add(&mut h, "ikinci")?;
+    assert_eq!(add(&mut h, "Yeni metin")?, id);
+    h.settings.limit = 1;
+    assert!(h.toggle_pin(other));
+    assert_eq!(add(&mut h, "üçüncü"), Err(Refusal::Full));
+    assert!(h.get(other).is_some() && h.settings.paused);
+    Ok(())
+}
+
 #[test]
 fn locked_cards_are_scoped_hidden_and_protected_from_recopy_or_clearing() -> TestResult {
     let mut h = History::new();
-    let id = h
-        .push(
-            Content::Text {
-                plain: "Özel metin".into(),
-                rich: Some(Rich::Html(b"<i>html</i>".to_vec())),
-            },
-            "Notlar".into(),
-        )
-        .ok_or("entry")?;
+    let id = h.push(
+        Content::Text {
+            plain: "Özel metin".into(),
+            rich: Some(Rich::Html(b"<i>html</i>".to_vec())),
+        },
+        "Notlar".into(),
+    )?;
     let other = insert(&mut h, "herkese açık")?;
     h.assign_board(id, "Özel");
     h.rename(id, "Başlık");
@@ -60,7 +94,9 @@ fn locked_cards_are_scoped_hidden_and_protected_from_recopy_or_clearing() -> Tes
     }
     assert!(h.search("", Filter::Pinned).is_empty());
     assert!(insert(&mut h, "Özel metin").is_err());
-    assert!(h.replace(other, plain("Özel metin")).is_none());
+    assert_eq!(h.replace(other, plain("Özel metin")), Err(Refusal::Locked));
+    let copy = h.add(plain("Özel metin"), "Notlar".into());
+    assert_eq!(copy, Err(Refusal::Locked));
     assert!(!h.toggle_pin(id));
     assert!(!h.assign_board(id, ""));
     assert!(h.take(id).is_none());
@@ -122,5 +158,30 @@ fn many_boards_and_negative_filters_never_expose_locked_payloads() -> TestResult
     );
     assert_eq!(h.search_board("metin", Filter::All, "Gizli 9").len(), 1);
     assert!(h.search_board("metin", Filter::All, "Gizli").is_empty());
+    Ok(())
+}
+
+#[test]
+fn an_excluded_source_is_ignored_from_then_on_and_listed_once() -> TestResult {
+    let mut h = History::new();
+    let id = h.push(plain("önceki"), "Işık Notları".into())?;
+    assert!(h.settings.exclude(" Işık Notları "));
+    assert!(h.push(plain("sonraki"), "Işık Notları".into()).is_err());
+    assert!(h.get(id).is_some());
+    for refused in ["ışık notları", "", "  ", "Ad, Soyad", &"a".repeat(1025)] {
+        assert!(!h.settings.exclude(refused), "{refused:.20}");
+    }
+    assert_eq!(h.settings.excluded, ["Işık Notları"]);
+
+    // Accept exactly what the archive can store.
+    assert!(!h.settings.set_excluded(vec!["a".repeat(1025)]));
+    assert!(!h.settings.set_excluded(vec![String::new(); 1025]));
+    assert_eq!(h.settings.excluded, ["Işık Notları"]);
+    assert!(h.settings.set_excluded(vec!["a".repeat(1024); 1024]));
+    assert!(!h.settings.can_exclude("Fazla"));
+    let archive = TempArchive::create()?;
+    h.save(&archive.index())?;
+    let saved = History::load(&archive.index())?;
+    assert_eq!(saved.settings.excluded.len(), 1024);
     Ok(())
 }

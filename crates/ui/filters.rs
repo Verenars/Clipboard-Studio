@@ -1,6 +1,6 @@
 //! Construct filters only when requested. No text or app list is saved in
 //! search-field recents, and locked cards never contribute suggestions.
-use super::widgets::{Obj, muted, symbol};
+use super::widgets::{Obj, muted, set_hint, symbol};
 use crate::Target;
 use clipboard_core::History;
 use objc2::{MainThreadOnly, runtime::ProtocolObject, sel};
@@ -16,7 +16,7 @@ pub(super) fn control(view: &NSView, target: &Target, frame: NSRect) -> Obj<NSPo
     button.setImagePosition(NSCellImagePosition::ImageOnly);
 
     button.setContentTintColor(Some(&muted()));
-    button.setToolTip(Some(ns_string!("Arama filtreleri  ⌘F ⌘F")));
+    set_hint(&button, "Arama filtreleri  ⌘F ⌘F");
     if let Some(cell) = button
         .cell()
         .and_then(|cell| cell.downcast::<NSPopUpButtonCell>().ok())
@@ -154,7 +154,7 @@ mod tests {
             let plain = history.items().len().to_string();
             let id = history
                 .push(Content::Text { plain, rich: None }, source.to_owned())
-                .ok_or("missing item")?;
+                .map_err(|_| "missing item")?;
             if source == "Locked" {
                 assert!(history.assign_board(id, "Özel"));
                 assert!(history.set_locked("Özel", true));

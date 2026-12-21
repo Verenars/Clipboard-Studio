@@ -1,8 +1,10 @@
 //! User-initiated paste. Events go only to the previously focused process.
 //! A later authorization never replays a pending paste.
 
-use objc2::available;
-use objc2_app_kit::NSWorkspace;
+use objc2::{MainThreadMarker, available};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationOptions, NSRunningApplication, NSWorkspace,
+};
 use objc2_application_services::{AXIsProcessTrusted, AXIsProcessTrustedWithOptions};
 use objc2_core_foundation::{CFBoolean, CFBundle, CFDictionary, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
@@ -76,16 +78,40 @@ pub fn front_pid() -> Option<i32> {
     external(pid).then_some(pid)
 }
 
+/// Call after closing the panel. macOS returns the keyboard to the previous
+/// application if only the panel was open. A dialog activates this process,
+/// which would then stay in front without a window.
+pub fn return_focus(mtm: MainThreadMarker, previous: Option<i32>) {
+    if front_pid().is_some() {
+        return;
+    }
+    let app = NSApplication::sharedApplication(mtm);
+    match previous.and_then(NSRunningApplication::runningApplicationWithProcessIdentifier) {
+        Some(previous) => {
+            app.yieldActivationToApplication(&previous);
+            previous.activateFromApplication_options(
+                &NSRunningApplication::currentApplication(),
+                NSApplicationActivationOptions::empty(),
+            );
+        }
+        // The user opened the panel by launching the application again.
+        // Hiding activates the next application in line.
+        None => app.hide(None),
+    }
+}
+
+/// `front` is missing while this process is in front. That only happens after
+/// a dialog, and closing the panel then returns the focus to the target.
+fn reachable(pid: i32, front: Option<i32>) -> bool {
+    external(pid) && front.is_none_or(|front| front == pid)
+}
+
 /// Use the actual target for the UI too. Never cache the authorization.
 /// The application may be trusted for some destinations but not this one.
 pub fn permitted(pid: i32) -> bool {
-    external(pid)
-        && NSWorkspace::sharedWorkspace()
-            .frontmostApplication()
-            .is_some_and(|app| {
-                app.processIdentifier() == pid
-                    && target_allowed(app.bundleIdentifier().as_deref(), false)
-            })
+    reachable(pid, front_pid())
+        && NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .is_some_and(|app| target_allowed(app.bundleIdentifier().as_deref(), false))
 }
 
 fn paste_events() -> Option<[CFRetained<CGEvent>; 2]> {
@@ -126,32 +152,32 @@ pub fn paste(expected_pid: i32) -> bool {
 
 /// Called only by a user enabling direct paste. Any later grant applies
 /// to the next explicit selection, never to a pending clipboard operation.
-pub fn request_access() {
-    if available!(macos = 27.3) {
+/// Returns whether System Settings is opening.
+pub fn request_access(mtm: MainThreadMarker) -> bool {
+    let open = if available!(macos = 27.3) {
         // On 27.3 the Accessibility pane is for designated assistive apps.
         // Let the user choose specific target apps in the override settings.
-        if let Some(mtm) = objc2::MainThreadMarker::new()
-            && crate::confirm(
-                mtm,
-                "Tek tıkla yapıştırma izni",
-                "Gizlilik ve Güvenlik → Sistem ve Uygulama Korumasını Geçersiz Kılma bölümünde + ile Clipboard Studio’yu ekleyin. Yalnızca yapıştıracağınız uygulamaları seçebilirsiniz. İzin, seçilen uygulamaları denetlemeye ve verilerine erişmeye olanak verir. Gerekirse Clipboard Studio’yu yeniden açın.",
-                "Gizlilik ve Güvenlik’i aç",
-                false,
-            )
-        {
-            open_privacy();
-        }
-    } else if !(CGPreflightPostEventAccess() || CGRequestPostEventAccess()) || !trusted() {
+        crate::confirm(
+            mtm,
+            "Tek tıkla yapıştırma izni",
+            "Gizlilik ve Güvenlik → Sistem ve Uygulama Korumasını Geçersiz Kılma bölümünde + ile Clipboard Studio’yu ekleyin. Yalnızca yapıştıracağınız uygulamaları seçebilirsiniz. İzin, seçilen uygulamaları denetlemeye ve verilerine erişmeye olanak verir. Gerekirse Clipboard Studio’yu yeniden açın.",
+            "Gizlilik ve Güvenlik’i aç",
+            false,
+        )
+    } else {
+        !(CGPreflightPostEventAccess() || CGRequestPostEventAccess()) || !trusted()
+    };
+    if open {
         open_privacy();
     }
+    open
 }
 
 const RECEIVER: &str = "dev.verenars.ClipboardStudio.PasteReceiver";
 
-/// Check whether the isolated paste test receiver is the foreground app.
-pub fn receiver_front() -> bool {
-    NSWorkspace::sharedWorkspace()
-        .frontmostApplication()
+/// Check whether a process is the isolated paste test receiver.
+pub fn is_receiver(pid: i32) -> bool {
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
         .and_then(|app| app.bundleIdentifier())
         .is_some_and(|id| id.to_string() == RECEIVER)
 }

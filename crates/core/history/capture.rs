@@ -1,7 +1,10 @@
 //! Fast path for consecutive captures. Keep the newest-first slice for the UI,
 //! but avoid walking every entry for deduplication, aging and capacity on each copy.
 
-use super::{Content, Entry, History, MAX_ENTRIES, MAX_HISTORY_BYTES, Settings, since_epoch};
+use super::{
+    Content, Entry, History, MAX_APP_BYTES, MAX_ENTRIES, MAX_HISTORY_BYTES, Refusal, Settings,
+    since_epoch,
+};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -152,13 +155,41 @@ impl History {
         }
     }
 
-    /// Accept a complete clip. Re-copying an exact match preserves its identity,
-    /// pin, metadata and indexed body, moving only the entries ahead of it.
-    pub fn push(&mut self, content: Content, source: String) -> Option<u64> {
+    /// Accept a complete clip from automatic capture, subject to the pause,
+    /// excluded applications, the image switch and the secret filter.
+    ///
+    /// # Errors
+    /// The history is unchanged, except that expired clips may be removed.
+    /// [`Refusal::Full`] recurs on every copy until the user makes room.
+    pub fn push(&mut self, content: Content, source: String) -> Result<u64, Refusal> {
         let bytes = content.validated_size()?;
-        if !self.settings.allows(&content, &source) {
-            return None;
+        if self.settings.paused || !self.settings.accepts(&content, &source) {
+            return Err(Refusal::Unwanted);
         }
+        self.insert(content, source, bytes)
+    }
+
+    /// Store a card the user asked for explicitly, such as new or recognized
+    /// text. A pause and the list of excluded applications only concern
+    /// automatic capture. The secret filter and all size limits still apply.
+    ///
+    /// # Errors
+    /// Says why the card was refused. The history is unchanged, except that
+    /// expired clips may be removed.
+    pub fn add(&mut self, content: Content, source: String) -> Result<u64, Refusal> {
+        let bytes = content.validated_size()?;
+        if source.len() > MAX_APP_BYTES {
+            return Err(Refusal::TooLarge);
+        }
+        if self.settings.withholds(&content) {
+            return Err(Refusal::Secret);
+        }
+        self.insert(content, source, bytes)
+    }
+
+    /// Re-copying an exact match preserves its identity, pin, metadata and
+    /// indexed body, moving only the entries ahead of it.
+    fn insert(&mut self, content: Content, source: String, bytes: usize) -> Result<u64, Refusal> {
         let when = since_epoch();
         let now = when.as_secs();
         if !self.capture.as_ref().is_some_and(|c| c.valid(self, now)) {
@@ -168,20 +199,24 @@ impl History {
             self.capture = Some(Capture::new(&self.entries, &self.settings));
         }
         let sample = content.sample();
-        let cache = self.capture.as_ref()?;
+        let cache = self.capture.as_ref().ok_or(Refusal::Full)?;
         if let Some(bucket) = cache.samples.get(&sample) {
             let duplicate = if bucket.count == 1 {
                 // Compare a single integer per row instead of chasing up to
                 // thousands of equally sized allocations for a byte comparison.
-                let pos = self.entries.iter().position(|e| e.id == bucket.ids)?;
+                let pos = self
+                    .entries
+                    .iter()
+                    .position(|e| e.id == bucket.ids)
+                    .ok_or(Refusal::Missing)?;
                 let entry = &self.entries[pos];
                 if self.settings.protects(entry) && entry.content.payload() == content.payload() {
-                    return None;
+                    return Err(Refusal::Locked);
                 }
                 (entry.bytes == bytes && *entry.content == content).then_some(pos)
             } else {
                 if self.repeats_locked(&content, None) {
-                    return None;
+                    return Err(Refusal::Locked);
                 }
                 self.entries
                     .iter()
@@ -195,23 +230,24 @@ impl History {
                     entry.metadata_changed();
                 }
                 entry.timestamp = now;
-                if !entry.pinned {
-                    let cache = self.capture.as_mut()?;
+                if !entry.pinned
+                    && let Some(cache) = &mut self.capture
+                {
                     cache.oldest = cache.oldest.min(now);
                 }
-                return Some(entry.id);
+                return Ok(entry.id);
             }
         }
         if cache.pins >= cache.limit || cache.pinned_bytes + bytes > MAX_HISTORY_BYTES {
-            return None;
+            return Err(Refusal::Full);
         }
-        let entry = Entry::new(self.id_at(when)?, content, source, now, false, bytes);
-        let id = entry.id;
-        let cache = self.capture.as_mut()?;
+        let id = self.id_at(when).ok_or(Refusal::Full)?;
+        let entry = Entry::new(id, content, source, now, false, bytes);
+        let cache = self.capture.as_mut().ok_or(Refusal::Full)?;
         cache.make_room(&mut self.entries, bytes);
         cache.add(&entry, sample);
         self.entries.insert(0, entry);
-        Some(id)
+        Ok(id)
     }
 }
 
@@ -227,10 +263,14 @@ mod tests {
             plain: value.into(),
             rich: None,
         };
-        let hidden = h.push(text("Kilitli"), String::new()).ok_or("private")?;
+        let hidden = h
+            .push(text("Kilitli"), String::new())
+            .map_err(|_| "private")?;
         h.assign_board(hidden, "Kişisel");
         h.set_locked("Kişisel", true);
-        let public = h.push(text("Güncel"), String::new()).ok_or("public")?;
+        let public = h
+            .push(text("Güncel"), String::new())
+            .map_err(|_| "public")?;
         assert_eq!(h.search("guncel", Filter::All), [public]);
         h.entries[0].timestamp = epoch_seconds().saturating_sub(61);
         assert!(!h.purge_expired());
@@ -239,8 +279,8 @@ mod tests {
             Some(0)
         );
         assert!(h.entries[0].index.body.get().is_some());
-        assert!(h.push(text("Kilitli"), String::new()).is_none());
-        assert_eq!(h.push(text("Güncel"), String::new()), Some(public));
+        assert_eq!(h.push(text("Kilitli"), String::new()), Err(Refusal::Locked));
+        assert_eq!(h.push(text("Güncel"), String::new()), Ok(public));
         assert_eq!(h.items().len(), 2);
         Ok(())
     }

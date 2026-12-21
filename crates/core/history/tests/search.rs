@@ -48,21 +48,17 @@ fn filters_preserve_order_and_decode_file_names() -> TestResult {
     let link = insert(&mut h, "HTTPS://example.org/kitap")?;
     let note = insert(&mut h, "Web adresi https://example.org")?;
     let code = insert(&mut h, "pub fn test() {}")?;
-    let image = h
-        .push(
-            Content::Image {
-                data: vec![7, 8],
-                png: true,
-            },
-            "Kamera".into(),
-        )
-        .ok_or("image")?;
-    let file = h
-        .push(
-            Content::Files(vec!["file:///tmp/%C3%96zet%20A+B.pdf".into()]),
-            "Finder".into(),
-        )
-        .ok_or("files")?;
+    let image = h.push(
+        Content::Image {
+            data: vec![7, 8],
+            png: true,
+        },
+        "Kamera".into(),
+    )?;
+    let file = h.push(
+        Content::Files(vec!["file:///tmp/%C3%96zet%20A+B.pdf".into()]),
+        "Finder".into(),
+    )?;
     assert_eq!(h.search("", Filter::Links), [link]);
     assert_eq!(h.search("", Filter::Text), [code, note, link]);
     assert_eq!(h.search("", Filter::Code), [code]);
@@ -78,11 +74,55 @@ fn filters_preserve_order_and_decode_file_names() -> TestResult {
 }
 
 #[test]
+fn declarations_need_punctuation_but_sentences_stay_text() -> TestResult {
+    let mut h = History::new();
+    for text in [
+        "let x = 5",
+        "let mut kartlar: Vec<u8>;",
+        "const LIMIT: usize = 3;",
+        "const fn boyut() -> usize { 3 }",
+        "var i = 0",
+        "class Kart {",
+        "class Kart(Taban):",
+        "import os",
+        "import numpy as np",
+        "import React from 'react'",
+        "package main",
+        "export default App",
+        "export PATH=/usr/bin",
+        "def topla(a, b):",
+        "def oku(yol) -> str:",
+        "def uzun(",
+        "async fn oku() {}",
+        "function topla (a, b)",
+        "  SELECT id FROM kart",
+    ] {
+        let id = insert(&mut h, text)?;
+        assert_eq!(h.get(id).map(Entry::kind), Some(Filter::Code), "{text}");
+    }
+    for text in [
+        "var mı böyle bir şey?",
+        "var olan kartları koru",
+        "let me know when you arrive",
+        "const kalması gerekenler",
+        "class starts at nine",
+        "import duties rise again",
+        "export figures fell in May",
+        "package delivered yesterday",
+        "function keys (F1–F12) do not respond",
+        "def going tonight (maybe)",
+        "async meetings save time (sometimes)",
+    ] {
+        let id = insert(&mut h, text)?;
+        assert_eq!(h.get(id).map(Entry::kind), Some(Filter::Text), "{text}");
+    }
+    Ok(())
+}
+
+#[test]
 fn query_qualifiers_are_composable_and_quote_aware() -> TestResult {
     let mut h = History::new();
-    let id = h
-        .push(plain("https://example.org/aylık"), "Safari Preview".into())
-        .ok_or("link")?;
+    let id = h.push(plain("https://example.org/aylık"), "Safari Preview".into())?;
     insert(&mut h, "Safari Preview aylık örnek")?;
     h.assign_board(id, "İş planı");
     h.rename(id, "Örnek rapor");
@@ -137,7 +177,9 @@ fn query_age_and_day_are_independent() -> TestResult {
     h.entries[0].timestamp = epoch_seconds().saturating_sub(5_400);
     assert!(search(&h, "son:1sa").is_empty());
     assert_eq!(search(&h, "age:2h"), [id]);
-    assert_eq!(search(&h, "son:120dk"), [id]);
+    for filter in ["son:120dk", "son:120dakika", "son:2saat", "son:1hafta"] {
+        assert_eq!(search(&h, filter), [id], "{filter}");
+    }
     Ok(())
 }
 
@@ -146,9 +188,7 @@ fn excludes_words_phrases_and_qualifiers_without_negating_literal_flags() -> Tes
     let mut h = History::new();
     let caption = insert(&mut h, "İstanbul son sürüm --help -42")?;
     let draft = insert(&mut h, "İstanbul eski sürüm")?;
-    let other = h
-        .push(plain("İstanbul ışıkları"), "Safari".into())
-        .ok_or("Safari")?;
+    let other = h.push(plain("İstanbul ışıkları"), "Safari".into())?;
     h.assign_board(draft, "Arşiv");
     assert_eq!(h.search("istanbul -eski", Filter::All), [other, caption]);
     assert_eq!(
@@ -173,15 +213,13 @@ fn excludes_words_phrases_and_qualifiers_without_negating_literal_flags() -> Tes
 fn color_and_rich_text_qualifiers_follow_content_after_edit() -> TestResult {
     let mut h = History::new();
     let a = insert(&mut h, " #aBc\n")?;
-    let b = h
-        .push(
-            Content::Text {
-                plain: "#AABBCC".into(),
-                rich: Some(Rich::Rtf(vec![1])),
-            },
-            "Notlar".into(),
-        )
-        .ok_or("rich")?;
+    let b = h.push(
+        Content::Text {
+            plain: "#AABBCC".into(),
+            rich: Some(Rich::Rtf(vec![1])),
+        },
+        "Notlar".into(),
+    )?;
     let c = insert(&mut h, "#0f1020")?;
     for value in ["#1234", "abc", "iki #ABC", "#12345678", "#xx0", "#+12"] {
         let id = insert(&mut h, value)?;
@@ -195,7 +233,7 @@ fn color_and_rich_text_qualifiers_follow_content_after_edit() -> TestResult {
     assert_eq!(h.search("tür:renk -tür:biçimli", Filter::All), [c, a]);
     assert!(h.search("renk:#zzzzzz", Filter::All).is_empty());
     assert!(h.items().iter().all(|e| e.index.body.get().is_none()));
-    let edited = h.replace(c, plain("normal")).ok_or("edited")?;
+    let edited = h.replace(c, plain("normal"))?;
     assert_eq!(h.get(edited).and_then(Entry::rgb), None);
     assert_eq!(h.search("type:color", Filter::All), [b, a]);
     Ok(())
@@ -204,15 +242,13 @@ fn color_and_rich_text_qualifiers_follow_content_after_edit() -> TestResult {
 #[test]
 fn extension_checks_each_decoded_filename_and_body_ignores_metadata() -> TestResult {
     let mut h = History::new();
-    let a = h
-        .push(
-            Content::Files(vec![
-                "file:///tmp/Dosya.pdf/Taslak%2ETXT".into(),
-                "file:///tmp/%C3%96zet%20A%2BB.Tar.Gz".into(),
-            ]),
-            "Finder".into(),
-        )
-        .ok_or("files")?;
+    let a = h.push(
+        Content::Files(vec![
+            "file:///tmp/Dosya.pdf/Taslak%2ETXT".into(),
+            "file:///tmp/%C3%96zet%20A%2BB.Tar.Gz".into(),
+        ]),
+        "Finder".into(),
+    )?;
     let b = insert(&mut h, "Rapor.txt")?;
     h.rename(b, "Özet A+B");
     assert_eq!(h.search("uzantı:txt", Filter::All), [a]);
@@ -243,7 +279,7 @@ fn metadata_filters_skip_body_and_follow_board_or_source_changes() -> TestResult
     assert_eq!(h.search("pano:arsiv", Filter::All), [id]);
     assert!(h.search("pano:calisma", Filter::All).is_empty());
     assert_eq!(saved.search("pano:calisma", Filter::All), [id]);
-    assert_eq!(h.push(plain("içerik"), "Yeni".into()), Some(id));
+    assert_eq!(h.push(plain("içerik"), "Yeni".into()), Ok(id));
     assert_eq!(h.search("app:yeni -app:editor", Filter::All), [id]);
     assert!(h.toggle_pin(id));
     assert!(h.search("pano:arsiv", Filter::All).is_empty());
@@ -253,7 +289,7 @@ fn metadata_filters_skip_body_and_follow_board_or_source_changes() -> TestResult
 #[test]
 fn folded_fields_respect_utf8_boundaries_and_unchanged_bodies_borrow_content() -> TestResult {
     let mut h = History::new();
-    let id = h.push(plain("東京 🚀"), "Çizim中".into()).ok_or("text")?;
+    let id = h.push(plain("東京 🚀"), "Çizim中".into())?;
     h.rename(id, "🎨 Şubat");
     h.assign_board(id, "İş会");
     assert_eq!(

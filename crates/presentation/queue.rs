@@ -148,7 +148,7 @@ mod tests {
                 },
                 String::new(),
             )
-            .ok_or("clip")?;
+            .map_err(|_| "clip")?;
         let mut items = vec![history.items()[0].clone(); 40];
         // The multiplicative inverse modulo 2^64 makes every probe start
         // in the last bucket, exercising the padded tail and overflow path.

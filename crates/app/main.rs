@@ -2,6 +2,7 @@
 mod backup;
 mod controller;
 mod demo;
+mod export;
 mod idle_workload;
 mod launch;
 mod wake;
@@ -18,11 +19,19 @@ fn main() -> Result<(), String> {
     // the status item and (on first launch) building the panel.
     let app = autoreleasepool(|_| {
         let app = NSApplication::sharedApplication(mtm);
+        // The bundle already says so in Info.plist. Cargo runs without one.
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         app
     });
     if launch.check != Some(Check::Access) {
-        autoreleasepool(|_| controller::start(mtm, launch.mode, launch.show))?;
+        let started = autoreleasepool(|_| controller::start(mtm, launch.mode, launch.show));
+        if let Err(error) = started {
+            // Finder and login items discard standard error.
+            if launch.mode.is_production() {
+                clipboard_macos::alert(mtm, "Clipboard Studio açılamadı", &error);
+            }
+            return Err(error);
+        }
     }
     if let Some(check) = launch.check {
         return autoreleasepool(|_| {
@@ -43,8 +52,8 @@ fn main() -> Result<(), String> {
             }
         });
     }
-    if launch.request_access && !direct::trusted() {
-        direct::request_access();
+    if launch.request_access && !direct::trusted() && !direct::request_access(mtm) {
+        direct::return_focus(mtm, None);
     }
     app.run();
     Ok(())

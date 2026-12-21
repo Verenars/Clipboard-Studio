@@ -1,7 +1,8 @@
 //! Metadata changes, immutable replacement IDs and ordered undo.
 
 use super::{
-    Content, Entry, History, MAX_ENTRIES, MAX_HISTORY_BYTES, MAX_LABEL_CHARS, epoch_seconds, search,
+    Content, Entry, History, MAX_ENTRIES, MAX_HISTORY_BYTES, MAX_LABEL_CHARS, Refusal,
+    epoch_seconds, search,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -70,29 +71,34 @@ impl History {
 
     /// Editing keeps the item's position and metadata but needs a fresh ID:
     /// archive payloads are immutable, and a view may cache the previous ID.
-    /// Reject duplicates, unsafe text and size violations without removing data.
-    pub fn replace(&mut self, id: u64, content: Content) -> Option<u64> {
+    ///
+    /// # Errors
+    /// Reports a missing card, a duplicate, a secret or a size violation. The
+    /// history is unchanged.
+    pub fn replace(&mut self, id: u64, content: Content) -> Result<u64, Refusal> {
         let bytes = content.validated_size()?;
         if self.repeats_locked(&content, Some(id)) {
-            return None;
+            return Err(Refusal::Locked);
         }
-        if self.settings.skip_secrets
-            && matches!(&content, Content::Text { plain, .. } if search::sensitive(plain))
-        {
-            return None;
+        if self.settings.withholds(&content) {
+            return Err(Refusal::Secret);
         }
-        let pos = self.entries.iter().position(|entry| entry.id == id)?;
-        let mut remaining = MAX_HISTORY_BYTES;
+        let pos = self
+            .entries
+            .iter()
+            .position(|entry| entry.id == id)
+            .ok_or(Refusal::Missing)?;
+        let mut used = bytes;
         for item in self.entries.iter().filter(|item| item.id != id) {
             if item.bytes == bytes && *item.content == content {
-                return None;
+                return Err(Refusal::Duplicate);
             }
-            remaining = remaining.checked_sub(item.bytes)?;
+            used += item.bytes;
         }
-        if bytes > remaining {
-            return None;
+        if used > MAX_HISTORY_BYTES {
+            return Err(Refusal::Full);
         }
-        let fresh = self.next_id()?;
+        let fresh = self.next_id().ok_or(Refusal::Full)?;
         let entry = &mut self.entries[pos];
         entry.id = fresh;
         entry.bytes = bytes;
@@ -100,7 +106,7 @@ impl History {
         entry.content = Arc::new(content);
         entry.index = Arc::default();
         self.capture = None;
-        Some(fresh)
+        Ok(fresh)
     }
 
     /// Count from the oldest end so new arrivals stay ahead of a restored card.

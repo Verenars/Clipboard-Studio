@@ -2,6 +2,7 @@
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSURL, ns_string};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
+use std::borrow::Cow;
 
 pub fn login_enabled() -> bool {
     // SAFETY: only access the login item for the calling application bundle.
@@ -38,6 +39,19 @@ pub fn open_privacy() {
     }
 }
 
+/// History also recognizes links without a scheme, in any letter case.
+fn address(text: &str) -> Cow<'_, str> {
+    let text = text.trim();
+    if text
+        .get(..4)
+        .is_some_and(|start| start.eq_ignore_ascii_case("www."))
+    {
+        format!("https://{text}").into()
+    } else {
+        text.into()
+    }
+}
+
 /// Only an explicit Open action may launch a browser. File cards are revealed
 /// in Finder instead of executing applications or opening arbitrary files.
 pub fn open_original(content: &clipboard_core::Content) -> bool {
@@ -45,11 +59,7 @@ pub fn open_original(content: &clipboard_core::Content) -> bool {
     let ws = NSWorkspace::sharedWorkspace();
     match content {
         Content::Text { plain, .. } => {
-            let mut value = plain.trim().to_owned();
-            if value.starts_with("www.") {
-                value.insert_str(0, "https://");
-            }
-            let Some(url) = NSURL::URLWithString(&NSString::from_str(&value)) else {
+            let Some(url) = NSURL::URLWithString(&NSString::from_str(&address(plain))) else {
                 return false;
             };
             if !url.scheme().is_some_and(|s| {
@@ -77,5 +87,18 @@ pub fn open_original(content: &clipboard_core::Content) -> bool {
             true
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bare_web_addresses_get_a_scheme_regardless_of_case() {
+        assert_eq!(address(" www.example.org/a "), "https://www.example.org/a");
+        assert_eq!(address("WWW.example.org"), "https://WWW.example.org");
+        assert_eq!(address("HTTP://example.org"), "HTTP://example.org");
+        assert_eq!(address("wwİ"), "wwİ");
     }
 }

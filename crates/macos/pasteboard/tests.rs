@@ -6,7 +6,7 @@ use super::{
 use clipboard_core::{Content, MAX_FILES, Rich};
 use objc2::{rc::autoreleasepool, runtime::ProtocolObject};
 use objc2_app_kit::NSPasteboardItem;
-use objc2_foundation::{NSArray, NSData, ns_string};
+use objc2_foundation::{NSArray, NSData, NSString, ns_string};
 
 /// Keep creation, writes and releaseGlobally together. Concurrent AppKit
 /// pasteboard clients in a single test process can invalidate each other's
@@ -264,4 +264,47 @@ fn invalid_or_oversize_file_groups_do_not_replace_the_previous_copy() {
             Some("/tmp/a#b\nİzmir • ışıltı 🎨\n")
         );
     });
+}
+
+/// Representations taken from recorded copies of Excel for Mac and browsers.
+/// The payloads are synthetic.
+#[test]
+fn a_picture_of_copied_text_does_not_replace_the_text() {
+    let html = "<table><tr><td>Ocak</td><td>42</td></tr></table>";
+    let rtf = r"{\rtf1 Ocak\tab 42}";
+    let address = "https://example.org/a.png";
+    let read = |plain: &str, formats: &[(&NSString, &str)], capture_images| {
+        let item = NSPasteboardItem::new();
+        let mut kinds = vec![
+            (ns_string!("public.png"), "png"),
+            (ns_string!("public.tiff"), "tiff"),
+        ];
+        kinds.extend_from_slice(formats);
+        for (kind, data) in kinds {
+            assert!(item.setData_forType(&NSData::with_bytes(data.as_bytes()), kind));
+        }
+        if !plain.is_empty() {
+            assert!(set_text(&item, plain).is_some());
+        }
+        read_items(&NSArray::from_slice(&[&*item]), capture_images, &[])
+    };
+    let is_text = |clip: Option<Content>, expected: &str| matches!(clip, Some(Content::Text { plain, rich: Some(_) }) if plain == expected);
+    let is_png = |clip: Option<Content>| matches!(clip, Some(Content::Image { data, png: true }) if data == b"png");
+    let html = (ns_string!("public.html"), html);
+    let rtf = (ns_string!("public.rtf"), rtf);
+
+    // Cells and paragraphs, including one cell that contains only an address.
+    assert!(is_text(read("Ocak\t42", &[html, rtf], true), "Ocak\t42"));
+    assert!(is_text(read("Ocak\t42", &[html], true), "Ocak\t42"));
+    assert!(is_text(read(address, &[html, rtf], true), address));
+    assert!(is_text(read("Ocak\t42", &[html, rtf], false), "Ocak\t42"));
+
+    // A copied picture, with its address, a caption or a placeholder.
+    assert!(is_png(read("", &[html], true)));
+    assert!(is_png(read(address, &[html], true)));
+    assert!(is_png(read("data:image/png;base64,AAAA", &[html], true)));
+    assert!(is_png(read("Açıklama", &[], true)));
+    for placeholder in ["\u{fffc}", "\u{1}", " \r\n"] {
+        assert!(is_png(read(placeholder, &[html, rtf], true)));
+    }
 }

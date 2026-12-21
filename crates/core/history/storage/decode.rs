@@ -192,7 +192,7 @@ pub(in crate::history) fn load(path: &Path) -> Result<History> {
             String::new()
         };
         let content = load_record(&dir, id)?;
-        let bytes = content.validated_size().ok_or(Invalid)?;
+        let bytes = content.validated_size().map_err(|_| Invalid)?;
         remaining = remaining.checked_sub(bytes).ok_or(Invalid)?;
         history.last_id = history.last_id.max(id);
         history.entries.push(Entry {

@@ -1,6 +1,36 @@
 # Sürüm notları
 
-## Yayıma hazırlık
+## 1.3.0
+
+### Yenilikler
+
+- Kart menüsündeki **Dosya olarak kaydet…** komutu metni `.txt`, görseli kopyalandığı PNG veya TIFF biçiminde bir dosyaya yazar.
+- Kart menüsündeki **“Uygulama” kopyalarını kaydetme** komutu, kartın kaynağını hariç tutulan uygulamalara ekler.
+- Okunamayan bir arşiv artık uygulama içinden çözülebilir. **Ayarlar → Yeni arşiv başlat…** eski dosyaları silmeden `Okunamayan arşiv` klasörüne taşır ve kaydı sürdürür.
+- Gizli anahtar filtresi 58 belirteç biçimini ve AWS anahtar kimliklerini tanır. Bağlantılara gömülü belirteçler ve elle yazılan metinler de denetlenir.
+- **URL temizle** daha çok izleme parametresini, YouTube ve Spotify bağlantılarının paylaşım kimliğini kaldırır.
+- Düzenleyicide **⌘S** kaydeder. Arama alanında **⌘Z** yazdığınızı geri alır, **⇧⌘Z** yineler. `son:` filtresi `dakika` ve `hafta` birimlerini de tanır.
+- **⌘J** önerileri daha çok uygulamayı tanır ve uygulama adlarını sözcük olarak eşleştirir. “Research” artık Arc sayılmaz.
+- Sabitler kayıt sınırını doldurduğunda panel, son kopyanın kaydedilmediğini bildirir. Boş panel ve düzenleyici de asıl nedeni yazar.
+- Yalnızca simgeyle gösterilen düğmelerin ve ayar anahtarlarının VoiceOver adı vardır.
+- Uygulama zaten açıksa veya başlatılamazsa sessizce kapanmak yerine bir uyarı gösterir.
+
+### Düzeltmeler
+
+- Dosya, onay ve izin pencerelerinden sonra odak önceki uygulamaya döner. Önceki sürümde bu pencerelerden sonra tek tıkla yapıştırma çalışmıyor, uygulama penceresiz olarak önde kalıyordu.
+- Bu pencereler açıldığında klavye odağını hemen alır. Yazdıklarınız arkadaki uygulamaya gitmez.
+- Elektronik tablo ve kelime işlemcilerden kopyalanan metin, yanında bir resmi olsa da biçimli metin olarak saklanır.
+- Kaydedilmemiş metin; menü çubuğundan Ayarlar, Yeni metin veya sıradaki kart seçildiğinde ya da asıl kart silindiğinde kaybolmaz.
+- Kayıt duraklatılmışken elle yazılan metin, görselden çıkarılan metin ve içe aktarılan yedek kaydedilebilir.
+- Bir kart kilitlendiğinde bellekte bekleyen metin taslağı silinir.
+- Düzenleyiciden ayrıldıktan sonra **⌘Z** önceki kartın yazım geçmişini geri almaya çalışmaz.
+- `var`, `let` veya `class` gibi sözcüklerle başlayan Türkçe ve İngilizce cümleler kod sayılmaz.
+- Bir harf bileşimi tamamlanırken **↩**, **Esc** ve ok tuşları giriş yöntemine bırakılır. İşlev tuşları aramayı açmaz. Ayarlar, Türkçe klavyede menüde görünen **⌘Ö** ile de açılır.
+- `WWW.` ile başlayan bağlantılar açılır. Boyutlar ondalık virgülle yazılır. Düzenleyici yazım denetimiyle metni değiştirmez. Etkin olmayan ana düğmenin yazısı okunur.
+- Uygulama açıkken macOS açık ve koyu tema arasında geçtiğinde kartların ayraçları, çerçeveleri ve kısayol rozetleri görünür kalır.
+- Uygulama açılırken öndeki uygulamanın odağını almaz.
+
+### Paketleme ve belgeler
 
 - Varsayılan `cargo pack-studio` komutu, kişisel sertifika gerektirmeden `dist/adhoc` altında yerel bir paket üretir. Geliştirme imzası için `--development`, yerel kurulum için `--development --install` gerekir. CI her iki işlemi de reddeder.
 - Kısayol açıklamaları macOS’un Control tuşunu esas alır. Windows tuşu Control olarak eşlenen klavyelerde Win + V çalışmaya devam eder.

@@ -23,7 +23,29 @@ impl App {
                 self.notice("Bu ayar deneme panosunda kapalı.")
             }
             PERSIST if self.storage.as_ref().is_some_and(|s| s.blocked) => {
-                self.notice("Mevcut arşiv okunamadı ve korunuyor.")
+                self.notice("Mevcut arşiv okunamadı. Önce yeni bir arşiv başlatın.")
+            }
+            NEW_ARCHIVE => {
+                if !clipboard_macos::confirm(
+                    self.mtm,
+                    "Yeni arşiv başlatılsın mı?",
+                    "Okunamayan dosyalar silinmez. Aynı konumdaki “Okunamayan arşiv” klasörüne taşınır. Kayıt şu anki ayarlarla sürer.",
+                    "Yeni arşiv başlat",
+                    false,
+                ) {
+                    return;
+                }
+                match self.storage.as_mut().map(Storage::set_aside) {
+                    Some(Ok(())) => {
+                        self.set_pause(false, None);
+                        self.notice("Yeni arşiv başlatıldı. Eski dosyalar korunuyor.");
+                    }
+                    Some(Err(error)) => {
+                        eprintln!("Arşiv taşınamadı. {error}");
+                        self.notice("Arşiv taşınamadı. Dosyalar korunuyor.");
+                    }
+                    None => return,
+                }
             }
             PERSIST => {
                 let enabled = s.persistent;
@@ -52,14 +74,14 @@ impl App {
                 }
             }
             PERMISSION => {
-                let paste_permission =
-                    s.direct && !self.board.needs_permission() && !direct::trusted();
-                self.hide();
-                if paste_permission {
-                    direct::request_access();
+                if s.direct && !self.board.needs_permission() && !direct::trusted() {
+                    if !direct::request_access(self.mtm) {
+                        return;
+                    }
                 } else {
                     services::open_privacy();
                 }
+                self.close();
                 return;
             }
             PROTECT => self.history.settings.skip_secrets = !s.skip_secrets,
@@ -71,9 +93,10 @@ impl App {
                 if enable && !direct::trusted() {
                     // Keep the user preference even if permission arrives later.
                     self.save();
-                    self.hide();
-                    direct::request_access();
-                    return;
+                    if direct::request_access(self.mtm) {
+                        self.close();
+                        return;
+                    }
                 }
             }
             SHORTCUT => {
@@ -99,7 +122,6 @@ impl App {
                 if demo {
                     self.notice("Deneme panosunda yedekleme kapalı.")
                 } else {
-                    self.hide();
                     let result = if tag == IMPORT {
                         crate::backup::import(self.mtm, &mut self.history)
                     } else {
@@ -132,6 +154,7 @@ impl App {
                     }
                 }
                 self.history = proposed;
+                self.full = false;
                 self.sync_queue();
             }
             EXCLUDE => {
@@ -143,12 +166,11 @@ impl App {
                         .filter(|s| !s.is_empty())
                         .map(str::to_string)
                         .collect::<Vec<_>>();
-                    if apps.len() > 1024 || apps.iter().any(|app| app.len() > 1024) {
-                        self.notice("Liste çok uzun. Uygulama adlarını kısaltın.");
-                    } else {
-                        self.history.settings.excluded = apps;
+                    if self.history.settings.set_excluded(apps) {
                         exclusions = None;
                         self.notice("Hariç tutulan uygulamalar kaydedildi.")
+                    } else {
+                        self.notice("Liste çok uzun. Uygulama adlarını kısaltın.");
                     }
                 }
             }
@@ -172,8 +194,10 @@ impl App {
                 } else {
                     self.history.clear_all();
                 }
+                self.full = false;
                 self.record_queue(false);
                 self.undo = None;
+                self.draft = None;
                 self.browse.stack.clear();
                 self.sync_queue();
                 self.reset_browse();

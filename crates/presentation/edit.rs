@@ -57,6 +57,96 @@ fn unique_lines(value: &str) -> Option<String> {
     Some(output)
 }
 
+/// Campaign and click identifiers listed by ClearURLs or the community
+/// tracking-query-params-registry. Ambiguous names such as `ref` are kept.
+const TRACKING_PREFIXES: [&str; 5] = ["hsa_", "matomo_", "mtm_", "piwik_", "utm_"];
+const TRACKING: [&str; 58] = [
+    "__hsfp",
+    "__hssc",
+    "__hstc",
+    "__s",
+    "__twitter_impression",
+    "_branch_match_id",
+    "_bta_c",
+    "_bta_tid",
+    "_ga",
+    "_gl",
+    "_hsenc",
+    "_hsmi",
+    "_ke",
+    "_kx",
+    "_openstat",
+    "dclid",
+    "dm_i",
+    "ef_id",
+    "epik",
+    "fb_action_ids",
+    "fb_action_types",
+    "fb_ref",
+    "fb_source",
+    "fbclid",
+    "gad_campaignid",
+    "gad_source",
+    "gbraid",
+    "gclid",
+    "gclsrc",
+    "hsctatracking",
+    "igsh",
+    "igshid",
+    "irclickid",
+    "mc_cid",
+    "mc_eid",
+    "mkt_tok",
+    "ml_subscriber",
+    "ml_subscriber_hash",
+    "msclkid",
+    "oly_anon_id",
+    "oly_enc_id",
+    "pk_campaign",
+    "pk_cid",
+    "pk_content",
+    "pk_keyword",
+    "pk_kwd",
+    "pk_medium",
+    "pk_source",
+    "rb_clickid",
+    "s_kwcid",
+    "sccid",
+    "srsltid",
+    "ttclid",
+    "twclid",
+    "vero_conv",
+    "vero_id",
+    "wbraid",
+    "yclid",
+];
+
+/// Share identifiers that have a different meaning on other sites.
+const SITE_TRACKING: [(&str, &[&str]); 3] = [
+    ("spotify.com", &["si"]),
+    ("youtu.be", &["feature", "pp", "si"]),
+    ("youtube.com", &["feature", "pp", "si"]),
+];
+
+/// The registered names for this address, excluding look-alike domains.
+fn site_tracking(base: &str) -> &'static [&'static str] {
+    let authority = base.split_once("://").map_or("", |(_, rest)| rest);
+    let authority = authority.split('/').next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let host = host
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    SITE_TRACKING
+        .iter()
+        .find(|(site, _)| {
+            host.strip_suffix(site)
+                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        })
+        .map_or(&[], |(_, names)| names)
+}
+
 fn clean_url(input: &str) -> String {
     let value = input.trim();
     if !value.split_once("://").is_some_and(|(scheme, rest)| {
@@ -81,6 +171,7 @@ fn clean_url(input: &str) -> String {
     }) {
         return input.to_owned();
     }
+    let site = site_tracking(base);
     let cleaned = query
         .split('&')
         .filter(|part| {
@@ -89,21 +180,11 @@ fn clean_url(input: &str) -> String {
                 .next()
                 .unwrap_or_default()
                 .to_ascii_lowercase();
-            !name.starts_with("utm_")
-                && !matches!(
-                    name.as_str(),
-                    "fbclid"
-                        | "gclid"
-                        | "msclkid"
-                        | "mc_eid"
-                        | "mc_cid"
-                        | "igshid"
-                        | "dclid"
-                        | "gbraid"
-                        | "wbraid"
-                        | "ttclid"
-                        | "twclid"
-                )
+            !TRACKING_PREFIXES
+                .iter()
+                .any(|prefix| name.starts_with(prefix))
+                && !TRACKING.contains(&name.as_str())
+                && !site.contains(&name.as_str())
         })
         .collect::<Vec<_>>()
         .join("&");
@@ -215,5 +296,38 @@ mod tests {
         );
         assert_eq!(clean_url("https://a.test/?gclid=123"), "https://a.test/");
         assert_eq!(clean_url("metin?fbclid=123"), "metin?fbclid=123");
+    }
+
+    #[test]
+    fn generic_share_names_are_only_removed_on_their_own_site() {
+        for (input, expected) in [
+            (
+                "https://youtu.be/abc?si=xyz&t=42",
+                "https://youtu.be/abc?t=42",
+            ),
+            (
+                "https://www.YouTube.com/watch?v=abc&pp=xyz&feature=share",
+                "https://www.YouTube.com/watch?v=abc",
+            ),
+            (
+                "https://open.spotify.com/track/abc?si=xyz",
+                "https://open.spotify.com/track/abc",
+            ),
+            (
+                "https://a.test/?gad_source=1&ScCid=2&hsa_acc=3&pk_id=4",
+                "https://a.test/?pk_id=4",
+            ),
+        ] {
+            assert_eq!(clean_url(input), expected);
+        }
+        for input in [
+            "https://a.test/?si=1&pp=2&feature=3",
+            "https://notyoutube.com/?si=1",
+            "https://youtube.com.a.test/?si=1",
+            "https://a.test/youtube.com?si=1",
+            "https://youtube.com@a.test/?si=1",
+        ] {
+            assert_eq!(clean_url(input), input);
+        }
     }
 }

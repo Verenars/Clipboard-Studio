@@ -9,7 +9,7 @@
 mod history;
 
 pub use history::{
-    Content, Entry, Filter, History, MAX_CLIP_BYTES, MAX_FILES, Removed, Rich, Settings,
+    Content, Entry, Filter, History, MAX_CLIP_BYTES, MAX_FILES, Refusal, Removed, Rich, Settings,
     StoreError, excluded_app,
 };
 

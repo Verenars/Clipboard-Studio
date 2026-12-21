@@ -47,8 +47,15 @@ pub fn muted() -> Obj<NSColor> {
     NSColor::secondaryLabelColor()
 }
 
+/// A quiet fill. A label color with its own alpha would keep the shade of the
+/// appearance drawn last, even after macOS switches between light and dark.
 pub fn soft() -> Obj<NSColor> {
-    NSColor::labelColor().colorWithAlphaComponent(0.055)
+    NSColor::tertiarySystemFillColor()
+}
+
+/// A thin border that follows the appearance like [`soft`].
+pub(crate) fn outline() -> Obj<NSColor> {
+    NSColor::separatorColor()
 }
 
 pub fn plate(view: &NSView, frame: NSRect, radius: f64, color: &NSColor) -> Obj<NSBox> {
@@ -159,8 +166,20 @@ pub fn tool(
     b.setImage(symbol(name, 15.).as_deref());
     b.setImagePosition(NSCellImagePosition::ImageOnly);
     b.setContentTintColor(Some(&muted()));
-    b.setToolTip(Some(&NSString::from_str(hint)));
+    set_hint(&b, hint);
     b
+}
+
+/// Show a tooltip and give VoiceOver the same name for a control without a
+/// title. A shortcut follows the name after a wide gap and is not spoken.
+pub(crate) fn set_hint(control: &NSControl, hint: &str) {
+    control.setToolTip(Some(&NSString::from_str(hint)));
+    set_name(control, hint.split("  ").next().unwrap_or(hint));
+}
+
+/// Name a control whose visible label is a separate view.
+pub(crate) fn set_name(control: &NSControl, name: &str) {
+    control.setAccessibilityLabel(Some(&NSString::from_str(name)));
 }
 
 pub fn pill(
@@ -176,8 +195,9 @@ pub fn pill(
     b.setBezelStyle(NSBezelStyle::Push);
     b.setFrame(frame);
     if primary {
-        b.setBezelColor(Some(&tint()));
-        b.setContentTintColor(Some(&NSColor::whiteColor()));
+        // AppKit picks a legible title for the accent color, the appearance
+        // and the disabled state.
+        b.setTintProminence(NSTintProminence::Primary);
     }
     b
 }
@@ -195,4 +215,32 @@ pub fn popup(view: &NSView, target: &Target, tag: isize, frame: NSRect) -> Obj<N
     popup.setFrame(frame);
     view.addSubview(&popup);
     popup
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use block2::StackBlock;
+    use std::cell::Cell;
+
+    /// The brightness AppKit uses when it draws a color in an appearance.
+    fn brightness(color: &NSColor, name: &NSAppearanceName) -> Option<f64> {
+        let result = Cell::new(None);
+        let resolve = StackBlock::new(|| {
+            let gray = color.colorUsingColorSpace(&NSColorSpace::genericGrayColorSpace());
+            result.set(gray.map(|gray| gray.whiteComponent()));
+        });
+        NSAppearance::appearanceNamed(name)?.performAsCurrentDrawingAppearance(&resolve);
+        result.get()
+    }
+
+    #[test]
+    fn fills_and_outlines_follow_a_switch_between_light_and_dark() {
+        // SAFETY: Both constants are immutable and always available.
+        let (light, dark) = unsafe { (NSAppearanceNameAqua, NSAppearanceNameDarkAqua) };
+        for color in [soft(), outline()] {
+            assert_eq!(brightness(&color, light), Some(0.));
+            assert_eq!(brightness(&color, dark), Some(1.));
+        }
+    }
 }

@@ -97,15 +97,13 @@ fn bulk_undo_reuses_current_board_spelling_without_losing_labels_or_rich_text() 
     assert_eq!(h.search("ad:geçmiş pano:iş", Filter::Pinned), [original]);
 
     let removed = h.take_many(&ids);
-    let rich = h
-        .push(
-            Content::Text {
-                plain: "Düz".into(),
-                rich: Some(Rich::Html(b"<b>text</b>".to_vec())),
-            },
-            "Safari".into(),
-        )
-        .ok_or("rich")?;
+    let rich = h.push(
+        Content::Text {
+            plain: "Düz".into(),
+            rich: Some(Rich::Html(b"<b>text</b>".to_vec())),
+        },
+        "Safari".into(),
+    )?;
     assert_eq!(h.restore_many(removed).len(), ids.len());
     assert_eq!(h.search("Düz", Filter::All), [rich, original]);
     assert_eq!(h.search("tür:biçimli", Filter::All), [rich]);
@@ -204,7 +202,7 @@ fn undo_merges_recopies_and_never_evicts_another_clip() -> TestResult {
     let id = insert(&mut h, "ışık")?;
     h.assign_board(id, "İş");
     let removed = h.take(id).ok_or("missing item")?;
-    let fresh = h.push(plain("ışık"), "Notlar".into()).ok_or("recopy")?;
+    let fresh = h.push(plain("ışık"), "Notlar".into())?;
     assert!(h.restore(removed));
     assert_eq!(h.search("isik notlar", Filter::Pinned), [fresh]);
     assert!(h.search("editor", Filter::All).is_empty());
@@ -243,9 +241,7 @@ fn edit_preserves_metadata_while_refreshing_view_and_archive_identity() -> TestR
     assert!(!h.rename(old, "Yeni başlık"));
     assert!(h.search("ilk", Filter::All).is_empty());
     assert_eq!(h.search("yeni baslik", Filter::Pinned), [old]);
-    let fresh = h
-        .replace(old, plain("fn topla() {}"))
-        .ok_or("edit failed")?;
+    let fresh = h.replace(old, plain("fn topla() {}"))?;
     assert_ne!(fresh, old);
     assert!(h.get(old).is_none());
     assert_eq!(h.search("", Filter::All), [newest, fresh]);
@@ -270,10 +266,11 @@ fn invalid_edits_do_not_drop_data_and_label_limits_are_unicode_safe() -> TestRes
     let other = insert(&mut h, "diğer")?;
     assert!(h.rename(id, &"🎨".repeat(128)));
     assert_eq!(h.get(id).ok_or("entry")?.label, "🎨".repeat(120));
-    assert_eq!(h.replace(0, plain("bilinmeyen")), None);
-    assert_eq!(h.replace(id, plain("diğer")), None);
-    assert_eq!(h.replace(id, plain(" ")), None);
-    assert_eq!(h.replace(id, plain("-----BEGIN PRIVATE KEY-----")), None);
+    let secret = plain("-----BEGIN PRIVATE KEY-----");
+    assert_eq!(h.replace(0, plain("yok")), Err(Refusal::Missing));
+    assert_eq!(h.replace(id, plain("diğer")), Err(Refusal::Duplicate));
+    assert_eq!(h.replace(id, plain(" ")), Err(Refusal::Empty));
+    assert_eq!(h.replace(id, secret), Err(Refusal::Secret));
     assert_eq!(
         h.replace(
             id,
@@ -282,7 +279,7 @@ fn invalid_edits_do_not_drop_data_and_label_limits_are_unicode_safe() -> TestRes
                 png: true
             }
         ),
-        None
+        Err(Refusal::TooLarge)
     );
     assert_eq!(h.search("", Filter::All), [other, id]);
     assert!(h.rename(id, ""));

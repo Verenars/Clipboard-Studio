@@ -4,6 +4,10 @@ use super::*;
 impl App {
     pub(super) fn edit(&mut self, tag: isize) {
         self.begin();
+        // Never replace text that is still waiting to be saved.
+        if tag == NEW && self.resume_draft() {
+            return;
+        }
         let rename = tag == RENAME;
         let id = if tag == NEW {
             None
@@ -76,16 +80,12 @@ impl App {
         }
         let plain = editor.text.string().to_string();
         if plain.trim().is_empty() || plain.len() > clipboard_core::MAX_CLIP_BYTES {
-            editor
-                .message
-                .setStringValue(ns_string!("Boş metin veya 8 MiB sınırı aşıldı."));
+            editor.say("Metin boş veya 8 MiB sınırını aşıyor.");
             return;
         }
         if !self.board.write(&Content::Text { plain, rich: None }, true) {
             if let Some(Page::Editor(editor)) = self.page() {
-                editor
-                    .message
-                    .setStringValue(ns_string!("Taslak kopyalanamadı."));
+                editor.say("Taslak kopyalanamadı.");
             }
             return;
         }
@@ -99,69 +99,110 @@ impl App {
         let Some(Page::Editor(editor)) = self.page() else {
             return;
         };
-        let value = editor.text.string().to_string();
-        let (id, rename) = (editor.id, editor.rename);
-        let mut next = id;
-        if let Some(id) = id
-            && self.history.get(id).is_none()
-        {
-            self.notice("Kart artık mevcut değil.");
-            self.show_shelf();
-            return;
-        }
-        if rename {
-            if let Some(id) = id {
-                self.history.rename(id, &value);
+        let plain = editor.text.string().to_string();
+        let rename = editor.rename;
+        let unchanged = !self.has_unsaved_text();
+        // The card can expire or be evicted while its text is being edited.
+        let id = editor.id.filter(|id| self.history.get(*id).is_some());
+        let orphaned = editor.id.is_some() && id.is_none();
+        let saved = match id {
+            Some(id) if rename => {
+                self.history.rename(id, &plain);
+                Ok(id)
             }
-        } else {
-            let content = Content::Text {
-                plain: value,
-                rich: None,
-            };
-            next = if let Some(id) = id {
-                // A no-op edit must preserve RTF/HTML and the existing stable ID.
-                if self.history.get(id).is_some_and(|e| matches!(
-                    (&*e.content,&content), (Content::Text{plain:before,..},Content::Text{plain:after,..}) if before==after)) {
-                    Some(id)
-                } else {
-                    self.history.replace(id, content)
-                }
-            } else {
-                self.history.push(content, "Clipboard Studio".into())
-            };
-            if next.is_none() {
+            None if rename => {
+                self.notice("Kart artık mevcut değil.");
+                self.show_shelf();
+                return;
+            }
+            // A no-op edit must preserve RTF/HTML and the existing stable ID.
+            Some(id) if unchanged => Ok(id),
+            Some(id) => self
+                .history
+                .replace(id, Content::Text { plain, rich: None }),
+            None => self.history.add(
+                Content::Text { plain, rich: None },
+                "Clipboard Studio".into(),
+            ),
+        };
+        let next = match saved {
+            Ok(next) => next,
+            Err(reason) => {
                 if let Some(Page::Editor(editor)) = self.page() {
-                    editor.message.setStringValue(ns_string!(
-                        "Kayıt eklenemedi. İçeriği, sınırı ve duraklatmayı denetleyin."
-                    ));
+                    editor.say(&reason.to_string());
                 }
                 return;
             }
-        }
-        if let (Some(old), Some(new)) = (id, next)
-            && old != new
-        {
-            self.browse.replace_id(old, new);
-        }
-        if id.is_none() {
+        };
+        if let Some(old) = id {
+            if old != next {
+                self.browse.replace_id(old, next);
+            }
+        } else {
             self.reset_browse();
         }
+        if orphaned {
+            self.notice("Asıl kart silinmişti. Metin yeni kart olarak kaydedildi.");
+        }
         self.browse.refresh(&self.history, true, calendar::day);
-        if let Some(i) = self.browse.ids.iter().position(|id| Some(*id) == next) {
+        if let Some(i) = self.browse.ids.iter().position(|id| *id == next) {
             self.browse.select(i)
         }
         self.modified();
         self.show_shelf();
     }
 
+    pub(super) fn save_file(&mut self) {
+        let Some(entry) = self.browse.current().and_then(|id| self.history.get(id)) else {
+            return;
+        };
+        match crate::export::save(self.mtm, &entry.content, &entry.label) {
+            Ok(true) => self.announce("Dosya kaydedildi."),
+            Ok(false) => {}
+            Err(reason) => clipboard_macos::alert(self.mtm, "Dosya kaydedilemedi", &reason),
+        }
+    }
+
+    /// An application named on the current card, unless this app created the
+    /// card, macOS did not name the source, or copies are already ignored.
+    pub(super) fn ignorable_source(&self) -> Option<&str> {
+        let entry = self.browse.current().and_then(|id| self.history.get(id))?;
+        (!["Clipboard Studio", "Metin Tanıma", "macOS"].contains(&entry.source.as_str())
+            && self.history.settings.can_exclude(&entry.source))
+        .then_some(&entry.source)
+    }
+
+    pub(super) fn ignore_source(&mut self) {
+        let Some(source) = self.ignorable_source().map(str::to_owned) else {
+            return;
+        };
+        if self.history.settings.exclude(&source) {
+            self.save();
+            self.announce(format!(
+                "“{source}” kopyaları artık kaydedilmeyecek. Listeyi Ayarlar’dan düzenleyin."
+            ));
+        }
+    }
+
     pub(super) fn queue(&mut self, tag: isize) {
         if tag == STACK_NEXT {
-            self.begin();
+            // A copy made just before the shortcut can still join the queue.
+            self.capture();
             if self.browse.stack.is_empty() {
-                self.notice("Sıra boş. Kartları ⇧⌘C ile ekleyin.");
-                self.show_shelf();
+                self.announce("Sıra boş. Kartları ⇧⌘C ile ekleyin.");
                 return;
             }
+            if self.holds_edit(tag) {
+                return;
+            }
+            // Pasting closes the panel. Do so now if it still shows the
+            // editor whose text was just set aside. The target stays the same.
+            let target = self.front.filter(|_| self.visible());
+            if self.draft.is_some() {
+                self.close();
+            }
+            self.begin();
+            self.front = target.or(self.front);
         }
         if tag == STACK_CLEAR {
             self.record_queue(false);
@@ -290,15 +331,18 @@ impl App {
                 .panel
                 .as_ref()
                 .is_some_and(|p| matches!(p.page, Page::Shelf(_)) && p.editor().is_none());
-        let id = if rotate {
+        let result = if rotate {
             self.history.replace(source, content)
         } else {
-            self.history.push(content, "Metin Tanıma".into())
+            self.history.add(content, "Metin Tanıma".into())
         };
-        let Some(id) = id else {
-            self.notice("Sonuç eklenemedi. Geçmiş sınırını veya filtreleri kontrol edin.");
-            self.render();
-            return;
+        let id = match result {
+            Ok(id) => id,
+            Err(reason) => {
+                self.notice(format!("Sonuç eklenemedi. {reason}"));
+                self.render();
+                return;
+            }
         };
         if rotate {
             self.browse.replace_id(source, id);
@@ -356,7 +400,7 @@ mod tests {
                 },
                 "Test".into(),
             )
-            .ok_or("kart")
+            .map_err(|_| "kart")
         };
         let a = add("A")?;
         let b = add("B")?;

@@ -49,7 +49,7 @@ pub fn preview(view: &NSView, target: &Target, entry: &Entry, direct: bool) {
                 let color = crate::card::swatch([r, g, b]);
                 let fill = plate(view, rect(36., 74., 688., 270.), 14., &color);
                 fill.setBorderWidth(1.);
-                fill.setBorderColor(&NSColor::labelColor().colorWithAlphaComponent(0.15));
+                fill.setBorderColor(&outline());
                 let code = label(
                     view,
                     rect(45., 362., 250., 35.),

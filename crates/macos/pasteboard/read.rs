@@ -48,31 +48,69 @@ pub(super) fn read_items(
         file_path(&file)?;
         return Some(Content::Files(vec![file]));
     }
-    for (image_type, png) in [
+    if capture_images && let Some(image) = read_image(&item, &types) {
+        return Some(formatted_text(&item, &types).unwrap_or(image));
+    }
+    read_text(&item, &types)
+}
+
+fn read_image(item: &NSPasteboardItem, types: &NSArray<NSString>) -> Option<Content> {
+    [
         (ns_string!("public.png"), true),
         (ns_string!("public.tiff"), false),
-    ] {
-        if capture_images
-            && types.containsObject(image_type)
-            && let Some(data) = limited_data(&item, image_type, MAX_CLIP_BYTES)
-        {
-            return Some(Content::Image { data, png });
-        }
-    }
-    let plain = limited_string(&item, text_type(&types)?, MAX_TEXT)?;
+    ]
+    .into_iter()
+    .filter(|(kind, _)| types.containsObject(kind))
+    .find_map(|(kind, png)| {
+        limited_data(item, kind, MAX_CLIP_BYTES).map(|data| Content::Image { data, png })
+    })
+}
+
+fn read_text(item: &NSPasteboardItem, types: &NSArray<NSString>) -> Option<Content> {
+    let plain = limited_string(item, text_type(types)?, MAX_TEXT)?;
     if plain.trim().is_empty() {
         return None;
     }
     let rich_data = |kind: &NSString| {
         types
             .containsObject(kind)
-            .then(|| limited_data(&item, kind, MAX_RICH))
+            .then(|| limited_data(item, kind, MAX_RICH))
             .flatten()
     };
     let rich = rich_data(ns_string!("public.rtf"))
         .map(Rich::Rtf)
         .or_else(|| rich_data(ns_string!("public.html")).map(Rich::Html));
     Some(Content::Text { plain, rich })
+}
+
+/// Spreadsheets and word processors add a picture of the text they copy. The
+/// text with its own formatting is what the user selected.
+///
+/// A browser describes a copied picture the other way around, with HTML and
+/// the address of the image. An embedded object leaves only a placeholder.
+fn formatted_text(item: &NSPasteboardItem, types: &NSArray<NSString>) -> Option<Content> {
+    let content = read_text(item, types)?;
+    let Content::Text { plain, rich } = &content else {
+        return None;
+    };
+    let placeholder = plain
+        .chars()
+        .all(|c| c.is_whitespace() || c.is_control() || c == '\u{fffc}');
+    let selected = match rich {
+        Some(Rich::Rtf(_)) => !placeholder,
+        Some(Rich::Html(_)) => !placeholder && !is_address(plain),
+        None => false,
+    };
+    selected.then_some(content)
+}
+
+fn is_address(text: &str) -> bool {
+    let text = text.trim();
+    !text.contains(char::is_whitespace)
+        && (text.contains("://")
+            || text
+                .get(..5)
+                .is_some_and(|start| start.eq_ignore_ascii_case("data:")))
 }
 
 fn text_type(types: &NSArray<NSString>) -> Option<&'static NSString> {

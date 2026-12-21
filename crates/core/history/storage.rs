@@ -10,7 +10,8 @@ mod encode;
 
 use super::{Entry, History, Settings};
 use super::{
-    MAX_APP_BYTES, MAX_BOARD_CHARS, MAX_CLIP_BYTES, MAX_ENTRIES, MAX_FILES, MAX_LABEL_CHARS,
+    MAX_APP_BYTES, MAX_BOARD_CHARS, MAX_CLIP_BYTES, MAX_ENTRIES, MAX_EXCLUDED, MAX_FILES,
+    MAX_LABEL_CHARS,
 };
 pub(super) use decode::load;
 use encode::{encode_index, save_record};
@@ -25,7 +26,6 @@ use thiserror::Error;
 const INDEX: &[u8] = b"CLPSIDX";
 const VERSION: u8 = 4;
 const PAYLOAD: &[u8] = b"CLPSREC\x01";
-const MAX_EXCLUDED: usize = 1_024;
 const MAX_INDEX_BYTES: usize = (MAX_ENTRIES + MAX_EXCLUDED)
     * (MAX_APP_BYTES + 4 * (2 * MAX_BOARD_CHARS + MAX_LABEL_CHARS) + 64);
 const MAX_RECORD_BYTES: usize = MAX_CLIP_BYTES + 4 * MAX_FILES + 64;

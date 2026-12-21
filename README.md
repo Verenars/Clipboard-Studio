@@ -16,7 +16,7 @@ Bir metni, bağlantıyı, görseli veya Finder seçimini kopyalayın. **⌃V** i
 - **Geçmişi arayın.** `isik` ile “Işık” metnini bulun. `app:Safari tür:bağlantı son:7g` ile son bir haftada Safari’den kopyaladığınız bağlantıları süzün.
 - **Kartları düzenleyin.** Sık kullandığınız öğeleri panolara sabitleyin. Birden fazla metni taslakta birleştirin, URL’lerden takip parametrelerini kaldırın veya renkleri HEX ve RGB arasında dönüştürün.
 - **Sırayla yapıştırın.** Seçili kartları **⇧⌘C** ile sıraya ekleyin. Hedef uygulamada **⌃⌥⌘V** ile sıradaki kartı kullanın.
-- **Dosyaları ve görselleri inceleyin.** Boşluk tuşuyla Hızlı Bakış’ı açın. Görsellerden Apple Vision ile Mac’inizde metin çıkarın.
+- **Dosyaları ve görselleri inceleyin.** Boşluk tuşuyla Hızlı Bakış’ı açın. Görsellerden Apple Vision ile Mac’inizde metin çıkarın. Metin ve görsel kartlarını dosya olarak kaydedin.
 
 [Kompakt görünüm](docs/kompakt.png) · [Metin düzenleyici](docs/duzenleyici.png) · [Renk önizlemesi](docs/renk.png) · [Ayarlar](docs/ayarlar.png)
 

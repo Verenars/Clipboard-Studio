@@ -3,7 +3,7 @@
 use super::{thumbnail::thumbnail, widgets::*};
 use crate::{action::*, native::Target};
 use clipboard_core::{Content, Entry, Filter};
-use clipboard_presentation::{age, caption, size_label};
+use clipboard_presentation::{age, image_label, size_label};
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained};
 use objc2_app_kit::*;
 use objc2_foundation::{NSRect, NSString, NSURL, ns_string};
@@ -47,7 +47,7 @@ pub fn description(entry: &Entry) -> String {
                 size_label(plain.len())
             )
         }
-        Content::Image { .. } => caption(entry),
+        Content::Image { data, png } => image_label(*png, data.len()),
         Content::Files(urls) => format!("{} dosya", urls.len()),
     }
 }
@@ -147,7 +147,7 @@ impl Card {
             &NSColor::controlBackgroundColor(),
         );
         body.setBorderWidth(1.);
-        body.setBorderColor(&NSColor::labelColor().colorWithAlphaComponent(0.09));
+        body.setBorderColor(&outline());
         let frame = rect(5., 5., w - 10., hh);
         let alloc = Band::alloc(view.mtm()).set_ivars(std::cell::Cell::new(Filter::Text));
         // SAFETY: All ivars are initialized before calling NSView's designated initializer.
@@ -398,12 +398,12 @@ impl Card {
                 sample
             }
             Content::Files(urls) => paths(&urls[..urls.len().min(7)], true),
-            Content::Image { data, .. } => {
+            Content::Image { data, png } => {
                 if let Some(bitmap) = thumbnail(data, if self.compact { 448 } else { 560 }) {
                     self.photo.setImage(Some(&bitmap));
                     String::new()
                 } else {
-                    caption(entry)
+                    image_label(*png, data.len())
                 }
             }
         };

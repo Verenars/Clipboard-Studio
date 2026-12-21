@@ -10,6 +10,16 @@ fn rejects_system_and_self_targets_before_checking_permissions() {
 }
 
 #[test]
+fn a_target_stays_reachable_behind_a_dialog_but_not_behind_another_app() {
+    let own = std::process::id() as i32;
+    let (target, other) = (own + 1, own + 2);
+    assert!(reachable(target, Some(target)));
+    assert!(reachable(target, None));
+    assert!(!reachable(target, Some(other)));
+    assert!(!reachable(own, None) && !reachable(1, None));
+}
+
+#[test]
 fn prepares_a_balanced_pair_without_sending_input() -> Result<(), &'static str> {
     let [down, up] = paste_events().ok_or("Could not prepare events")?;
     assert_eq!(CGEvent::r#type(Some(&down)), CGEventType::KeyDown);

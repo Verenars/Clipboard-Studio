@@ -23,7 +23,7 @@ pub(crate) fn populate(board: &mut Pasteboard, history: &mut History) -> Result<
                         },
                         "Notlar".into(),
                     )
-                    .ok_or("Kart eklenemedi")?;
+                    .map_err(|error| format!("Kart eklenemedi. {error}"))?;
             }
             if history
                 .search_with_calendar(

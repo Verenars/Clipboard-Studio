@@ -1,5 +1,25 @@
 //! Menu construction is separate from system-wide shortcut registration.
 use super::*;
+
+/// The selected card, as far as it decides which commands the menu offers.
+pub struct Selection<'a> {
+    pub kind: clipboard_core::Filter,
+    pub multiple: bool,
+    pub color: bool,
+    /// An application whose future copies can be ignored.
+    pub source: Option<&'a str>,
+}
+
+/// Application names are chosen by their authors. Keep the menu narrow.
+fn ignore_title(source: &str) -> String {
+    const MAX: usize = 28;
+    let mut name: String = source.chars().take(MAX).collect();
+    if source.chars().nth(MAX).is_some() {
+        name = format!("{}…", name.trim_end());
+    }
+    format!("“{name}” kopyalarını kaydetme")
+}
+
 impl Native {
     /// These equivalents belong only to the transient AppKit menu. The
     /// application's global shortcuts are registered separately in shortcut.rs.
@@ -75,7 +95,7 @@ impl Native {
 
     pub fn items_menu(
         &self,
-        selection: Option<(clipboard_core::Filter, bool, bool)>,
+        selection: Option<Selection>,
         in_queue: bool,
         recording: bool,
         can_undo: bool,
@@ -85,9 +105,17 @@ impl Native {
         let mtm = self.target.mtm();
         let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Kart işlemleri"));
         menu.setAutoenablesItems(false);
-        let add = |tag, title, symbol| self.menu_command(&menu, tag, title, symbol, None);
+        let add =
+            |tag, title: &str, symbol: &str| self.menu_command(&menu, tag, title, symbol, None);
         let line = || menu.addItem(&NSMenuItem::separatorItem(mtm));
-        if let Some((kind, multiple, color)) = selection {
+        let any = selection.is_some();
+        if let Some(Selection {
+            kind,
+            multiple,
+            color,
+            source,
+        }) = selection
+        {
             add(USE, "Seçimi kullan", "return");
             add(COPY, "Kopyala", "doc.on.doc");
             if kind != Filter::Images {
@@ -114,6 +142,9 @@ impl Native {
                     add(COLOR_HEX, "HEX olarak düzenle…", "number");
                 }
             }
+            if !multiple && kind != Filter::Files && board_lock != Some(true) {
+                add(SAVE_FILE, "Dosya olarak kaydet…", "square.and.arrow.down");
+            }
             add(RENAME, "Yeniden adlandır…", "character.cursor.ibeam");
             if board_lock != Some(true) {
                 add(PIN, "Sabitle veya kaldır", "pin");
@@ -135,6 +166,9 @@ impl Native {
             if !in_queue && board_lock != Some(true) {
                 add(DELETE, "Kartı sil", "trash");
             }
+            if let Some(source) = source.filter(|_| !multiple) {
+                add(IGNORE_SOURCE, &ignore_title(source), "nosign");
+            }
         }
         if let Some(lock) = board_lock {
             if lock {
@@ -146,7 +180,7 @@ impl Native {
         if can_undo {
             add(UNDO, "Silmeyi geri al", "arrow.uturn.backward");
         }
-        if selection.is_some() || board_lock.is_some() || can_undo {
+        if any || board_lock.is_some() || can_undo {
             line();
         }
         add(
@@ -204,6 +238,17 @@ impl Native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn long_application_names_do_not_widen_the_menu() {
+        assert_eq!(ignore_title("Safari"), "“Safari” kopyalarını kaydetme");
+        let name = "Örnek Uygulamalar Şirketi Pro 2026";
+        assert_eq!(
+            ignore_title(name),
+            "“Örnek Uygulamalar Şirketi Pr…” kopyalarını kaydetme"
+        );
+        assert_eq!(ignore_title(&name[..5]).matches('…').count(), 0);
+    }
+
     #[test]
     fn panel_equivalents_follow_the_registration_id() {
         use NSEventModifierFlags as Flags;

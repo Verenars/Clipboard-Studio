@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-core"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "thiserror",
  "unicode-normalization",
@@ -28,7 +28,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-imaging"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "clipboard-core",
  "objc2",
@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-macos"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "block2",
  "clipboard-core",
@@ -59,14 +59,14 @@ dependencies = [
 
 [[package]]
 name = "clipboard-presentation"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "clipboard-core",
 ]
 
 [[package]]
 name = "clipboard-storage"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "clipboard-core",
  "thiserror",
@@ -74,7 +74,7 @@ dependencies = [
 
 [[package]]
 name = "clipboard-studio"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "clipboard-core",
  "clipboard-imaging",
@@ -90,11 +90,11 @@ dependencies = [
 
 [[package]]
 name = "clipboard-tools"
-version = "1.2.6"
+version = "1.3.0"
 
 [[package]]
 name = "clipboard-ui"
-version = "1.2.6"
+version = "1.3.0"
 dependencies = [
  "block2",
  "clipboard-core",
@@ -120,9 +120,9 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "objc2"

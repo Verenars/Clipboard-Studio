@@ -8,7 +8,16 @@ impl App {
         if self.browse.unlocked.is_some()
             && matches!(
                 tag,
-                ENQUEUE | ASSIGN | PIN | DELETE | OCR | ROTATE | MERGE | COLOR_HEX | COLOR_RGB
+                ENQUEUE
+                    | ASSIGN
+                    | PIN
+                    | DELETE
+                    | OCR
+                    | ROTATE
+                    | MERGE
+                    | COLOR_HEX
+                    | COLOR_RGB
+                    | SAVE_FILE
             )
         {
             self.notice("Önce kart menüsünden pano kilidini kaldırın.");
@@ -16,6 +25,7 @@ impl App {
             return;
         }
         match tag {
+            OPEN | NEW | SETTINGS if self.holds_edit(tag) => {}
             OPEN => self.show_shelf(),
             SMART => {
                 self.browse.queuing = false;
@@ -43,7 +53,7 @@ impl App {
                     && let Some(e) = self.browse.current().and_then(|id| self.history.get(id))
                 {
                     let clip = e.content.clone();
-                    self.hide();
+                    self.close();
                     if !services::open_original(&clip) {
                         self.notice("Bu kart açılamadı.");
                         self.show_shelf()
@@ -51,6 +61,8 @@ impl App {
                 }
             }
             OCR | ROTATE => self.image(tag == ROTATE),
+            SAVE_FILE => self.save_file(),
+            IGNORE_SOURCE => self.ignore_source(),
             COMPACT if !settings => {
                 self.history.settings.compact = !self.history.settings.compact;
                 self.save();
@@ -74,7 +86,8 @@ impl App {
             CLOSE => self.hide(),
             TOGGLE => {
                 if self.visible() {
-                    self.suspend_panel()
+                    self.suspend_panel();
+                    self.return_focus();
                 } else {
                     self.show_shelf()
                 }
@@ -100,18 +113,18 @@ impl App {
             }
             RECORD_QUEUE => {
                 if self.history.settings.paused {
-                    self.notice("Önce geçmiş kaydını sürdürün.");
+                    self.announce("Önce geçmiş kaydını sürdürün.");
+                    return;
+                }
+                self.capture();
+                self.record_queue(!self.recording);
+                if self.recording {
+                    self.message = None;
                 } else {
-                    self.capture();
-                    self.record_queue(!self.recording);
-                    if self.recording {
-                        self.message = None;
-                    } else {
-                        self.notice(format!(
-                            "Sıraya kayıt kapatıldı. {} kart hazır.",
-                            self.browse.stack.len()
-                        ));
-                    }
+                    self.notice(format!(
+                        "Sıraya kayıt kapatıldı. {} kart hazır.",
+                        self.browse.stack.len()
+                    ));
                 }
                 self.render()
             }

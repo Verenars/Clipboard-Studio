@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod edit;
+mod empty;
 mod format;
 mod queue;
 mod ranking;
@@ -11,7 +12,8 @@ mod workload;
 
 use clipboard_core::{Calendar, Filter, History};
 pub use edit::TextEdit;
-pub use format::{age, caption, size_label};
+pub use empty::{Recording, empty_message};
+pub use format::{age, image_label, size_label};
 use ranking::rank;
 use std::collections::HashSet;
 

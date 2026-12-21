@@ -1,9 +1,9 @@
 use super::*;
 use crate::test_support::{Temporary, TestResult};
-use clipboard_core::Content;
+use clipboard_core::{Content, Refusal};
 use std::os::unix::fs::symlink;
 
-fn add(h: &mut History, text: &str) -> Result<u64, &'static str> {
+fn add(h: &mut History, text: &str) -> Result<u64, Refusal> {
     h.push(
         Content::Text {
             plain: text.into(),
@@ -11,7 +11,6 @@ fn add(h: &mut History, text: &str) -> Result<u64, &'static str> {
         },
         "Test".into(),
     )
-    .ok_or("push")
 }
 
 #[test]
@@ -219,5 +218,74 @@ fn interrupted_opt_out_removes_only_archive_names_and_never_follows_links() -> T
     fs::remove_file(temp.0.join(".lock"))?;
     symlink(&note, temp.0.join(".lock"))?;
     assert!(Storage::open_in(temp.0.clone()).is_err());
+    Ok(())
+}
+
+#[test]
+fn an_unreadable_archive_is_kept_and_replaced_only_on_request() -> TestResult {
+    let temp = Temporary::new()?;
+    let index = temp.0.join("history.bin");
+    let records = temp.0.join("history.bin.d");
+    let damage = |text: &str| -> TestResult {
+        fs::write(&index, text)?;
+        fs::create_dir_all(&records)?;
+        fs::write(records.join("0000000000000001.clip"), text)?;
+        Ok(())
+    };
+    damage("birinci")?;
+    let (mut storage, mut h, first) = Storage::open_in(temp.0.clone())?;
+    assert!(storage.blocked && !first);
+    storage.set_aside()?;
+    assert!(!storage.blocked && absent(&index) && absent(&records));
+    let kept = temp.0.join(SET_ASIDE);
+    assert_eq!(kept.metadata()?.mode() & 0o777, 0o700);
+    assert_eq!(fs::read(kept.join("history.bin"))?, b"birinci");
+    assert_eq!(
+        fs::read(kept.join("history.bin.d/0000000000000001.clip"))?,
+        b"birinci"
+    );
+
+    // Saving works again, and turning the archive off leaves the copy alone.
+    h.settings.persistent = true;
+    h.settings.paused = false;
+    let id = add(&mut h, "yeni")?;
+    storage.save(&h);
+    storage.flush(&h);
+    assert!(!storage.error && History::load(&index)?.get(id).is_some());
+    h.settings.persistent = false;
+    storage.save(&h);
+    assert!(absent(&records) && kept.join("history.bin.d").is_dir());
+    storage.set_aside()?;
+    assert!(index.exists());
+    drop(storage);
+
+    // A second failure never replaces the first copy.
+    damage("ikinci")?;
+    let (mut storage, _, _) = Storage::open_in(temp.0.clone())?;
+    storage.set_aside()?;
+    assert_eq!(fs::read(kept.join("history.bin"))?, b"birinci");
+    let second = temp.0.join(format!("{SET_ASIDE} 2/history.bin"));
+    assert_eq!(fs::read(second)?, b"ikinci");
+    Ok(())
+}
+
+#[test]
+fn a_failed_move_restores_the_unreadable_archive() -> TestResult {
+    let temp = Temporary::new()?;
+    let index = temp.0.join("history.bin");
+    let records = temp.0.join("history.bin.d");
+    fs::write(&index, "bozuk")?;
+    fs::create_dir(&records)?;
+    let (mut storage, _, _) = Storage::open_in(temp.0.clone())?;
+    // A folder needs its own write permission to change its parent. The index
+    // has already moved when this fails.
+    fs::set_permissions(&records, fs::Permissions::from_mode(0o500))?;
+    let result = storage.set_aside();
+    fs::set_permissions(&records, fs::Permissions::from_mode(0o700))?;
+    assert!(result.is_err() && storage.blocked);
+    assert_eq!(fs::read(&index)?, b"bozuk");
+    assert!(records.is_dir() && absent(&temp.0.join(SET_ASIDE)));
+    storage.set_aside()?;
+    assert!(!storage.blocked && absent(&index));
     Ok(())
 }

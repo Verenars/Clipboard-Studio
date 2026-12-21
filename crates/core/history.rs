@@ -8,11 +8,13 @@ mod editing;
 mod import;
 mod query;
 mod search;
+mod secrets;
 mod storage;
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use thiserror::Error;
 
 pub use editing::Removed;
 pub use storage::StoreError;
@@ -23,6 +25,7 @@ const MAX_HISTORY_BYTES: usize = 48 * 1024 * 1024;
 const MAX_ENTRIES: usize = 5_000;
 pub const MAX_FILES: usize = 256;
 const MAX_APP_BYTES: usize = 1_024;
+const MAX_EXCLUDED: usize = 1_024;
 const MAX_BOARD_CHARS: usize = 32;
 const MAX_LABEL_CHARS: usize = 120;
 
@@ -88,28 +91,60 @@ impl Content {
 
     /// Validate complete representations. A partial clip could silently corrupt
     /// a later paste, so over-budget items are rejected instead of truncated.
-    fn validated_size(&self) -> Option<usize> {
+    fn validated_size(&self) -> Result<usize, Refusal> {
         let bytes = match self {
             Self::Text { plain, rich } => {
                 if plain.trim().is_empty() {
-                    return None;
+                    return Err(Refusal::Empty);
                 }
                 let extra = match rich {
                     Some(Rich::Html(data) | Rich::Rtf(data)) => data.len(),
                     None => 0,
                 };
-                plain.len().checked_add(extra)?
+                plain.len().saturating_add(extra)
             }
             Self::Image { data, .. } => data.len(),
             Self::Files(urls) => {
                 if urls.len() > MAX_FILES || urls.iter().any(|url| !url.starts_with("file://")) {
-                    return None;
+                    return Err(Refusal::Unsupported);
                 }
                 urls.iter().map(String::len).sum()
             }
         };
-        (1..=MAX_CLIP_BYTES).contains(&bytes).then_some(bytes)
+        match bytes {
+            0 => Err(Refusal::Empty),
+            1..=MAX_CLIP_BYTES => Ok(bytes),
+            _ => Err(Refusal::TooLarge),
+        }
     }
+}
+
+/// Why a copy, or a card that the user wrote or edited, cannot be stored.
+/// Messages are short enough for the editor's single status line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+pub enum Refusal {
+    #[error("Boş içerik kaydedilemez.")]
+    Empty,
+    #[error("İçerik 8 MiB sınırını aşıyor.")]
+    TooLarge,
+    /// A list of files is too long or contains something other than file URLs.
+    #[error("İçerik desteklenmiyor.")]
+    Unsupported,
+    /// Automatic capture is paused, or the settings leave this copy out.
+    #[error("Ayarlar bu kopyayı kayıt dışı bırakıyor.")]
+    Unwanted,
+    #[error("Gizli anahtar filtresine takıldı.")]
+    Secret,
+    /// The same payload is protected by a locked board.
+    #[error("Aynı içerik kilitli bir panoda var.")]
+    Locked,
+    #[error("Aynı içerikte başka bir kart var.")]
+    Duplicate,
+    /// Only pinned cards are left, or the byte budget is used up.
+    #[error("Geçmiş sınırı dolu. Önce kart silin.")]
+    Full,
+    #[error("Kart artık mevcut değil.")]
+    Missing,
 }
 
 /// Text also includes links and source code. Pins can have any content type.
@@ -235,15 +270,49 @@ impl Settings {
         excluded_app(name, &self.excluded)
     }
 
-    fn allows(&self, content: &Content, source: &str) -> bool {
-        !self.paused
-            && source.len() <= MAX_APP_BYTES
+    /// Replace the exclusion list. A list that the archive could not store is
+    /// refused as a whole, so that no name is dropped silently.
+    pub fn set_excluded(&mut self, apps: Vec<String>) -> bool {
+        let fits = apps.len() <= MAX_EXCLUDED && apps.iter().all(|app| app.len() <= MAX_APP_BYTES);
+        if fits {
+            self.excluded = apps;
+        }
+        fits
+    }
+
+    /// Whether [`Self::exclude`] would change anything for this application.
+    /// Commas separate names in the preferences and cannot be part of one.
+    pub fn can_exclude(&self, name: &str) -> bool {
+        let name = name.trim();
+        !name.is_empty()
+            && !name.contains(',')
+            && name.len() <= MAX_APP_BYTES
+            && self.excluded.len() < MAX_EXCLUDED
+            && !self.excludes(name)
+    }
+
+    /// Ignore future copies from one application. Existing cards are kept.
+    pub fn exclude(&mut self, name: &str) -> bool {
+        let allowed = self.can_exclude(name);
+        if allowed {
+            self.excluded.push(name.trim().to_owned());
+        }
+        allowed
+    }
+
+    /// Content rules shared by automatic capture and imported backups. A pause
+    /// is not one of them, because it only stops automatic capture.
+    fn accepts(&self, content: &Content, source: &str) -> bool {
+        source.len() <= MAX_APP_BYTES
             && !self.excludes(source)
-            && match content {
-                Content::Text { plain, .. } => !self.skip_secrets || !search::sensitive(plain),
-                Content::Image { .. } => self.capture_images,
-                Content::Files(_) => true,
-            }
+            && !self.withholds(content)
+            && (self.capture_images || !matches!(content, Content::Image { .. }))
+    }
+
+    /// The secret filter also covers text the user writes or edits by hand.
+    fn withholds(&self, content: &Content) -> bool {
+        self.skip_secrets
+            && matches!(content, Content::Text { plain, .. } if secrets::sensitive(plain))
     }
 }
 

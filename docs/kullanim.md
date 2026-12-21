@@ -8,7 +8,7 @@
 
 Varsayılan panel kısayolu **⌃V (Control + V)**. Windows tuşu Control olarak eşlenmiş bir klavyede **Win + V** ile açılır. Bu kısayolu başka bir uygulamada kullanıyorsanız **Ayarlar → Panel kısayolu** bölümünden değiştirebilirsiniz. **⌘V** olağan yapıştırma işlevini korur.
 
-1. **Clipboard Studio** uygulamasını açın. Menü çubuğundaki pano simgesine tıklayarak veya **⌃V** ile paneli açıp kapatabilirsiniz. Simgeye sağ tıklayınca uygulama menüsü açılır.
+1. **Clipboard Studio** uygulamasını açın. Uygulama Dock’ta değil, menü çubuğunda durur. Oradaki pano simgesine tıklayarak veya **⌃V** ile paneli açıp kapatabilirsiniz. Simgeye sağ tıklayınca uygulama menüsü açılır.
 2. Bir uygulamada **⌘C** ile yeni bir metin kopyalayın. Clipboard Studio açılırken panoda bulunan eski içeriği almaz. Kart görünmezse **Ayarlar → Pano ve yapıştırma → macOS izinleri** üzerinden macOS iznini kontrol edin. Erişim için her seferinde onay isteyen veya erişimi engelleyen ayarlarda arka planda kayıt yapılmaz.
 3. İmleci metni yapıştırmak istediğiniz yere koyun. **⌃V** ile geçmişi açıp kartın gövdesine **bir kez tıklayın**. İzinler açıksa panel kapanır ve kart önceki uygulamaya yapıştırılır. Klavyeyle seçim için **← →** ve **↩** kullanın. Yalnızca kopyalamak için **⌘C** kullanın.
 
@@ -24,6 +24,8 @@ Pano okuma ve tek tıkla yapıştırma ayrı izinlerdir. Yalnızca güvendiğini
 ## Kartlarla çalışma
 
 **Tek tıkla yapıştır** kapalıyken bir karta tıklayarak seçin, çift tıklayarak kopyalayın. Fare tekerleğiyle veya izleme dörtgeniyle kartlar arasında ilerleyin. Sağ tık, **⌃** ile tıklama veya **…** düğmesi kart işlemlerini açar. Destekleyen bir uygulamaya tek bir kartı sürükleyebilirsiniz. Sürükleme sistem panosunu değiştirmez.
+
+Kart menüsündeki **Dosya olarak kaydet…** komutu metni `.txt`, görseli kopyalandığı PNG veya TIFF biçiminde seçtiğiniz konuma yazar. Kart geçmişte kalır. Dosya şifrelenmez.
 
 Panelin üst kenarını aşağı sürükleyerek kompakt görünüme geçin. Yukarı sürükleyerek normal boyuta dönün.
 
@@ -44,7 +46,7 @@ Panelin üst kenarını aşağı sürükleyerek kompakt görünüme geçin. Yuka
 | ⌘O | Bağlantıyı uygun uygulamada açar veya dosyaları Finder’da gösterir. |
 | ⌘F veya yazmaya başlama | Aramayı başlatır. ⌘F’ye ikinci kez basınca filtreler açılır. Tab ile arama ve kartlar arasında geçiş yapabilirsiniz. |
 | ⌘J | Uygulamaya göre önerilen sıralamayla kronolojik sıra arasında geçiş yapar. |
-| ⌘N, ⌘E, ⌘R | Yeni metin oluşturur, metni düzenler veya karta ad verir. Editörde ⌘↩ ile kaydedin. |
+| ⌘N, ⌘E, ⌘R | Yeni metin oluşturur, metni düzenler veya karta ad verir. Düzenleyicide ⌘↩ veya ⌘S ile kaydedin. |
 | ⇧⌘E | Seçtiğiniz metinleri, kodları ve bağlantıları seçim sırasıyla yeni bir taslakta birleştirir. |
 | ⇧⌘↩ | Düzenleyicideki taslağı kaydetmeden kullanır. Orijinal kart ve yapıştırma sırası korunur. |
 | ⌘P veya iğne simgesi | Sabitler veya sabitlemeyi kaldırır. Karma bir seçimde önce tümünü sabitler. Sabitlemeyi kaldırmak kartın pano üyeliğini de siler. Saklama sınırları nedeniyle kartlar hemen silinecekse önce onay ister. |
@@ -52,27 +54,31 @@ Panelin üst kenarını aşağı sürükleyerek kompakt görünüme geçin. Yuka
 | ⌥⌘S | Yeni kopyaları sıraya eklemeye başlar veya eklemeyi bitirir. |
 | ⇧⌘C | Arama alanındayken de seçilen kartları geçici yapıştırma sırasına ekler. |
 | ⌫ veya Delete | Geçmişte seçili kartları siler. Çoklu silme için onay ister. Sıra görünümünde seçimi yalnızca sıradan çıkarır. |
-| ⌘Z | Geçmişten silinen son seçimi 10 saniye içinde geri alır. Kartlar, açıkça boşaltmadığınız sürece yapıştırma sırasına da döner. Süre ve kapasite sınırları geçerlidir. |
+| ⌘Z | Arama alanında yazdığınızı geri alır, ⇧⌘Z yineler. Geri alınacak yazı yoksa geçmişten silinen son seçimi 10 saniye içinde geri getirir. Kartlar, açıkça boşaltmadığınız sürece yapıştırma sırasına da döner. Süre ve kapasite sınırları geçerlidir. |
 | ⌘T | Kaydı duraklatır veya sürdürür. Duraklatma sırasında kopyalanan son öğe atlanır. |
 | Esc | Her basışta sırasıyla alt ekrandan döner, aramayı temizler, sıra veya pano görünümünden çıkar ve paneli kapatır. |
-| ⌘, · ⌘W · ⌘Q | Sırasıyla ayarları açar, paneli kapatır veya uygulamadan çıkar. |
+| ⌘, · ⌘W · ⌘Q | Sırasıyla ayarları açar, paneli kapatır veya uygulamadan çıkar. Türkçe klavyede ⌘Ö de ayarları açar. |
 
 ### Süreli duraklatma
 
 Menü çubuğundaki simgeye sağ tıklayarak **5 dakika**, **15 dakika** veya **1 saat** seçin. Uygulama açıksa süre dolunca kayıt kendiliğinden sürer. Son özel kopya okunmaz. Bir mola sırasında uygulama yeniden başlatılırsa gizliliğiniz için kayıt duraklatılmış kalır. **⌘T** ile istediğiniz zaman devam edebilirsiniz.
 
+Duraklatma yalnızca otomatik kaydı durdurur. Bu sırada da kendi yazdığınız metni kaydedebilir, bir görselden metin çıkarabilir ve yedek içe aktarabilirsiniz.
+
 **Metin ve dosyalar.** Birden çok metin seçtiğinizde içerikler satır sonlarıyla birleştirilir. Dosyalarda düz metin seçeneği dosya yollarını verir. Farklı türleri birlikte yapıştırırken hangi öğelerin kabul edileceğini hedef uygulama belirler. Görseller için düz metin seçeneği yoktur.
+
+Elektronik tablolar ve kelime işlemciler, kopyalanan metnin yanına bir resmini de ekleyebilir. Bu durumda kart resmi değil, biçimli metni saklar.
 
 **Hızlı Bakış.** Tek bir yerel PDF, metin, resim, ses veya video dosyası için Boşluk ile önizlemeyi açın. Yalnızca desteklenen, okunabilen ve 64 MiB veya daha küçük dosyalar görüntülenir. Çoklu dosyalarda ve desteklenmeyen konumlarda yollar gösterilir. Uygulama, dosyayı kendisi çalıştırmaz.
 
 ### Metin, renk ve bağlantı araçları
 
-Başka bir uygulamaya geçer veya paneli kısayolla gizlerseniz son metin taslağınız ve imleç konumunuz en fazla 10 dakika bellekte kalır. Paneli tekrar açınca kaldığınız yerden devam edebilirsiniz. Taslak diske yazılmaz. Kart adı, kilitli pano içeriği, 8 MiB üzerindeki metinler ve düzenleyicinin geri alma geçmişi saklanmaz. **Esc**, **⌘W** veya **Vazgeç** ile düzenlemeyi sonlandırırsanız taslak atılır.
+Başka bir uygulamaya geçer, paneli kısayolla gizler, menü çubuğundan **Ayarlar**’ı açar veya sıradaki kartı yapıştırırsanız son metin taslağınız ve imleç konumunuz en fazla 10 dakika bellekte kalır. Geçmişe dönünce kaldığınız yerden devam edebilirsiniz. Asıl kart bu arada silinirse metin yeni bir kart olarak kaydedilir. Taslak diske yazılmaz. Kart adı, kilitli pano içeriği, 8 MiB üzerindeki metinler ve düzenleyicinin geri alma geçmişi saklanmaz. **Esc**, **⌘W** veya **Vazgeç** ile düzenlemeyi sonlandırırsanız taslak atılır.
 
 - Düzenleyicide seçim varsa işlem o bölüme uygulanır. Seçim yoksa metnin tamamı kullanılır. Kırpma, Türkçe büyük ve küçük harf, tek satır, takip parametrelerini temizleme ve yinelenen satırları tekilleştirme seçenekleri bulunur. **⌘Z** ve **⇧⌘Z** ile geri alın ya da yineleyin.
 - **Kaydet** metni değiştirdiğinizde düz metin olarak kaydeder. İçerik değişmezse HTML veya RTF biçimi korunur. **⌘R** ile yalnızca kartın adını değiştirebilirsiniz. Kart adı en fazla 120 karakterdir.
 - **⇧⌘↩** taslağın düz metnini sistem panosuna yazar. Hedef izni varsa yapıştırır. Geçmişteki özgün metin aynı kalır. **Vazgeç** taslağı atar.
-- **URL temizle** yaygın izleme parametrelerini ayıklar. Başlangıç ve bitişteki boşlukları ve satır sonlarını korur. Bilinen imza parametrelerini içeren bağlantıları değiştirmez. Her bağlantı biçimini tanıyamaz. Kaydetmeden önce sonucu kontrol edin.
+- **URL temizle** yaygın izleme parametrelerini ayıklar. YouTube ve Spotify bağlantılarının paylaşım kimliğini de kaldırır. Başlangıç ve bitişteki boşlukları ve satır sonlarını korur. Bilinen imza parametrelerini içeren bağlantıları değiştirmez. Her bağlantı biçimini tanıyamaz. Kaydetmeden önce sonucu kontrol edin.
 - `#3AF` veya `#33AAFF` gibi renk kartlarında **Boşluk** ile büyük renk önizlemesi açılır. Kart menüsünden RGB ya da HEX biçimiyle yeni bir taslak oluşturabilirsiniz.
 
 **Görseller.** Kart menüsündeki **Görseldeki metni çıkar** komutu Apple Vision ile bu Mac’te çalışır ve tanınan metni geçmişe ekler. Görsel metni ancak bu işlemden sonra aranabilir. **90° sağa döndür** karttaki görseli döndürülmüş PNG ile değiştirir. Bu işlemler tek kareli PNG ve TIFF görsellerinde, en fazla 24 milyon piksel ve kenar başına 16.384 piksel sınırıyla çalışır. Yüksek bit derinliğinde 96 MiB işleme tamponunu aşacak görseller reddedilir.
@@ -94,15 +100,15 @@ Arama kutusunun sağındaki filtre menüsü son 10 kaynak uygulamayı, zaman se�
 | `içerik:"gün sonu"` | Yalnızca içerikte veya dosya adresinde arama |
 | `tarih:bugün`, `tarih:dün`, `tarih:2026-12-18` | Mac’in yerel saat dilimine göre gün eşleşmesi |
 
-Tür filtresi `metin`, `bağlantı`, `kod`, `görsel`, `dosya`, `biçimli`, `renk` ve `sabit` değerlerini tanır. Bağlantılar ve kodlar da metin sonuçlarında yer alır. Tarih yerine geçen süreyi kullanmak için `son` filtresini seçin.
+Tür filtresi `metin`, `bağlantı`, `kod`, `görsel`, `dosya`, `biçimli`, `renk` ve `sabit` değerlerini tanır. Bağlantılar ve kodlar da metin sonuçlarında yer alır. Tarih yerine geçen süreyi kullanmak için `son` filtresini seçin. Birimi `dk`, `sa`, `g` ve `hf` veya `dakika`, `saat`, `gün` ve `hafta` olarak yazabilirsiniz.
 
-**⌘J ile öneriler.** Paneli Finder’dan açarsanız dosyalar, Terminal’den açarsanız kod kartları öne çıkar. Sıralama önceki uygulamanın adını, kartın türünü, kaynağını ve sabitlenme durumunu kullanır. Bu işlem Mac’te çalışır ve ekran kaydı almaz.
+**⌘J ile öneriler.** Paneli Finder’dan açarsanız dosyalar, Terminal’den açarsanız kod kartları öne çıkar. Tarayıcılarda bağlantılar, görsel düzenleyicilerde görseller önceliklidir. Sıralama önceki uygulamanın adını, kartın türünü, kaynağını ve sabitlenme durumunu kullanır. Bu işlem Mac’te çalışır ve ekran kaydı almaz.
 
 ## Sırayla yapıştırma
 
 Yeni içerikleri kopyalama sırasında toplamak için menü çubuğu simgesine sağ tıklayıp **Yeni kopyaları sıraya al** seçin veya panelde **⌥⌘S** tuşlarına basın. Ardından her zamanki gibi **⌘C** ile kopyalayın. Aynı kart sıraya bir kez eklenir. Menü çubuğundaki simge üst üste kartlara dönüşür. İlk sıradan kullanma işlemi, kaydı duraklatma veya **Sıraya kaydı bitir** komutu bu modu kapatır.
 
-Mevcut kartlarla bir form doldururken önce gerekli kartları istediğiniz sırada seçin ve **⇧⌘C** ile ekleyin. **Sıra** düğmesiyle listeyi açın. Bir kartı öne veya geriye taşımak için **⌘[** ve **⌘]** kullanın.
+Mevcut kartlarla bir form doldururken önce gerekli kartları istediğiniz sırada seçin ve **⇧⌘C** ile ekleyin. **Sıra** düğmesiyle listeyi açın. Bir kartı öne veya geriye taşımak için **⌘[** ve **⌘]** ya da kart menüsündeki **Sırada öne taşı** ve **Sırada geri taşı** komutlarını kullanın.
 
 - **↩** seçimi kullanıp sıradan çıkarır. **⌘C** kartı sırada bırakır.
 - Hedef uygulamada **⌃⌥⌘V** ile sıradaki kartı alın. Bu sistem kısayolu yalnızca sırada kart varken etkinleşir. Başka bir uygulamayla çakışırsa menü çubuğu simgesine sağ tıklayıp **Sıradakini kullan** seçeneğini kullanın.
@@ -121,9 +127,9 @@ Bir panoyu **Panolar** listesinden açın. Kart menüsünden **Panoyu kilitle** 
 
 - Kısayol başka bir uygulamayla çakışırsa **Panel kısayolu** menüsünden **⌃V**, **⇧⌘V**, **⌃⇧V** veya **⌃⌥V** seçin. Yeni kısayol kullanımdaysa mevcut kısayol korunur. **Kompakt kartlar** paneli küçültür. **Oturum açınca başlat** macOS oturum açma öğesini yönetir.
 - **Görselleri kaydet** seçeneği başlangıçta açıktır. Görsellerin geçmişte yer kaplamasını istemiyorsanız kapatın. Bu ayar mevcut kartları silmez.
-- **Hariç tutulan uygulamalar** alanına uygulama adlarını veya paket kimliklerini virgülle ayırarak girin ve **Kaydet** seçeneğini kullanın. Kaynak uygulama çoğunlukla ön plandaki uygulamadan tahmin edilir. Hızlı uygulama değişikliklerinde tahmin yanılabilir.
-- **Gizli anahtarları atla** bilinen bazı anahtar ve belirteç kalıplarını süzer. Uygulama ayrıca pano sağlayıcısının gizli veya geçici olarak işaretlediği öğeleri atlar. Bu önlemler her parolayı tanıyamaz. Hassas içerik kopyalamadan önce kaydı duraklatın.
-- **Kayıt sınırı** başlangıçta 500 karttır. 100 ile 5.000 arasındaki hazır değerlerden birini seçebilirsiniz. **Saklama süresi** başlangıçta 7 gündür. Süresiz saklama da seçilebilir. Sabitler zamana bağlı silinmez, ancak kapasitede yer kaplar. Yer kalmadığında en eski sabitlenmemiş kartlar çıkarılır. Sabitler kapasiteyi doldurursa yeni kayıt alınamaz.
+- **Hariç tutulan uygulamalar** alanına uygulama adlarını veya paket kimliklerini virgülle ayırarak girin ve **Kaydet** seçeneğini kullanın. Kaynak uygulama çoğunlukla ön plandaki uygulamadan tahmin edilir. Hızlı uygulama değişikliklerinde tahmin yanılabilir. Bir kartın menüsündeki **“Uygulama” kopyalarını kaydetme** komutu, o kartın kaynağını bu listeye ekler. Mevcut kartlar silinmez.
+- **Gizli anahtarları atla** GitHub, GitLab, Slack, Stripe ve AWS gibi hizmetlerin yayımladığı anahtar ve belirteç biçimlerini süzer. Bağlantılara gömülü belirteçler de tanınır. Filtre, kendi yazdığınız metinler için de geçerlidir. Uygulama ayrıca pano sağlayıcısının gizli veya geçici olarak işaretlediği öğeleri atlar. Bu önlemler her parolayı tanıyamaz. Hassas içerik kopyalamadan önce kaydı duraklatın.
+- **Kayıt sınırı** başlangıçta 500 karttır. 100 ile 5.000 arasındaki hazır değerlerden birini seçebilirsiniz. **Saklama süresi** başlangıçta 7 gündür. Süresiz saklama da seçilebilir. Sabitler zamana bağlı silinmez, ancak kapasitede yer kaplar. Yer kalmadığında en eski sabitlenmemiş kartlar çıkarılır. Sabitler kapasiteyi doldurursa yeni kayıt alınamaz ve panelin alt satırı kaydedilmeyen kopyayı bildirir. Yer açmak için kart silin, bir sabitlemeyi kaldırın veya sınırı yükseltin.
 
 | İçerik | Sınır |
 | --- | --- |
@@ -142,4 +148,4 @@ Ayarlar `~/Library/Application Support/Clipboard Studio/history.bin` içinde tut
 - **Ayarlar → İçe aktar** ile güvendiğiniz bir yedek klasörünü seçin. Mevcut kayıtlar ve ayarlar korunur. Yalnızca kalan kapasiteye sığan, kayıt kurallarına uyan yeni kartlar eklenir.
 - Dosya kartları adres saklar. Yedek, asıl dosyaları içermez. Taşınan veya silinen dosyaların eski adresleri çalışmayabilir.
 - Geçmişi temizlemek sistem panosunu veya daha önce oluşturduğunuz yedekleri silmez. Toplu temizlemede **⌘Z** kullanılamaz.
-- Arşiv okunamazsa uygulama mevcut dosyaları korur ve kaydı duraklatır. Sorunu araştırmadan önce uygulamadan çıkıp veri klasörünün tamamını ayrı bir yerel konuma kopyalayın.
+- Arşiv okunamazsa uygulama mevcut dosyaları korur ve kaydı duraklatır. Sorunu araştırmadan önce uygulamadan çıkıp veri klasörünün tamamını ayrı bir yerel konuma kopyalayın. **Ayarlar → Yeni arşiv başlat…** okunamayan dosyaları silmeden aynı konumdaki `Okunamayan arşiv` klasörüne taşır ve kaydı şu anki ayarlarla sürdürür. **⌘T** ise yeni kopyaları yalnızca bellekte tutar.

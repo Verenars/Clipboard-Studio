@@ -4,13 +4,16 @@ use crate::{action::*, native::Target};
 use clipboard_presentation::TextEdit;
 use objc2::MainThreadOnly;
 use objc2_app_kit::*;
-use objc2_foundation::{NSRange, NSString, ns_string};
+use objc2_foundation::{NSRange, NSSize, NSString, ns_string};
+
+/// Two lines of the message font, as tall as the buttons beside them.
+const MESSAGE_HEIGHT: f64 = 34.;
 
 pub struct Editor {
     pub id: Option<u64>,
     pub rename: bool,
     pub text: Obj<NSTextView>,
-    pub message: Obj<NSTextField>,
+    message: Obj<NSTextField>,
 }
 
 impl Editor {
@@ -53,6 +56,8 @@ impl Editor {
         text.setAutomaticQuoteSubstitutionEnabled(false);
         text.setAutomaticDashSubstitutionEnabled(false);
         text.setAutomaticTextReplacementEnabled(false);
+        // A correction would silently change code, links and names.
+        text.setAutomaticSpellingCorrectionEnabled(false);
         text.setDrawsBackground(false);
         text.setString(&NSString::from_str(value));
         text.setFont(Some(&NSFont::systemFontOfSize(16.)));
@@ -86,13 +91,10 @@ impl Editor {
         } else {
             "Seçili bölüme veya tüm metne uygula"
         };
-        let message = note(
-            view,
-            rect(26., y + 51., if rename { 393. } else { 264. }, 21.),
-            hint,
-            12.5,
-        );
-        message.setToolTip(Some(&NSString::from_str(hint)));
+        let width = if rename { 401. } else { 262. };
+        let message = note(view, rect(26., y + 43., width, MESSAGE_HEIGHT), "", 12.5);
+        message.setMaximumNumberOfLines(2);
+        message.setLineBreakMode(NSLineBreakMode::ByWordWrapping);
         if !rename {
             pill(
                 view,
@@ -126,12 +128,39 @@ impl Editor {
             "Kaydet",
             true,
         );
-        Some(Self {
+        let editor = Self {
             id,
             rename,
             text,
             message,
-        })
+        };
+        editor.say(hint);
+        Some(editor)
+    }
+
+    /// Center one or two lines beside the buttons. The tooltip has the full
+    /// text in case a translation or larger system font needs more room.
+    pub fn say(&self, text: &str) {
+        let text = NSString::from_str(text);
+        self.message.setStringValue(&text);
+        self.message.setToolTip(Some(&text));
+        let frame = self.message.frame();
+        let height = self
+            .message
+            .sizeThatFits(NSSize::new(frame.size.width, f64::MAX))
+            .height
+            .min(MESSAGE_HEIGHT);
+        self.message.setFrame(rect(
+            frame.origin.x,
+            frame.origin.y + (frame.size.height - height) / 2.,
+            frame.size.width,
+            height,
+        ));
+    }
+
+    /// The text beside the buttons, for example why a card was not saved.
+    pub fn message(&self) -> String {
+        self.message.stringValue().to_string()
     }
 
     pub fn transform(&self, action: isize) {
@@ -156,15 +185,12 @@ impl Editor {
             _ => return,
         };
         let Some(result) = edit.apply(&value) else {
-            self.message.setStringValue(ns_string!(
-                "En çok 50.000 farklı satır tekilleştirilebilir."
-            ));
+            self.say("En çok 50.000 farklı satır tekilleştirilebilir.");
             return;
         };
         if value == result {
             if action == CLEAN_URL {
-                self.message
-                    .setStringValue(ns_string!("URL değiştirilmedi."));
+                self.say("URL değiştirilmedi.");
             }
             return;
         }
@@ -182,8 +208,7 @@ impl Editor {
                     .setSelectedRange(NSRange::new(range.location, replacement.length()));
             }
             self.text.breakUndoCoalescing();
-            self.message
-                .setStringValue(ns_string!("Değişiklik uygulandı    ·    Geri al  ⌘Z"));
+            self.say("Değişiklik uygulandı    ·    Geri al  ⌘Z");
         }
     }
 }

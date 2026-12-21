@@ -18,7 +18,7 @@ pub(super) fn check_reuse(a: &mut App) -> Result<(), String> {
     let id = a
         .history
         .push(original.clone(), "Notlar".into())
-        .ok_or("Önizleme metni eklenemedi.")?;
+        .map_err(|error| format!("Önizleme metni eklenemedi. {error}"))?;
     a.command(TAB);
     a.command(PREVIEW);
     let number = a.panel.as_ref().ok_or("Panel yok")?.number();
@@ -41,7 +41,7 @@ pub(super) fn check_reuse(a: &mut App) -> Result<(), String> {
         "Önizlemede metin seçimini koru",
     )?;
     check(
-        a.history.push(original, "Mail".into()) == Some(id),
+        a.history.push(original, "Mail".into()) == Ok(id),
         "Önizleme kaynağını değiştir",
     )?;
     a.modified();

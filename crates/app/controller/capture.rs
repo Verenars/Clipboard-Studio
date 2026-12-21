@@ -91,7 +91,7 @@ impl App {
         {
             self.set_pause(false, None);
         }
-        if self.wait_for_receiver && direct::receiver_front() {
+        if self.wait_for_receiver && direct::front_pid().is_some_and(direct::is_receiver) {
             self.wait_for_receiver = false;
             self.show_shelf();
         }
@@ -159,14 +159,23 @@ impl App {
         let Some((content, source)) = self.board.poll(s.capture_images, &s.excluded) else {
             return false;
         };
-        if let Some(id) = self.history.push(content, source) {
-            if self.recording && !self.browse.stack.contains(&id) {
-                self.browse.stack.push(id);
+        match self.history.push(content, source) {
+            Ok(id) => {
+                if self.recording && !self.browse.stack.contains(&id) {
+                    self.browse.stack.push(id);
+                }
+                self.modified();
             }
-            self.modified();
+            // Nothing else would tell the user that new copies are lost.
+            Err(Refusal::Full) if !self.full => {
+                self.full = true;
+                self.render();
+            }
+            Err(_) => {}
         }
         true
     }
+
     /// Persist the paused state but never silently resume on a later launch.
     /// Skip any value copied while paused, including a copy made during sleep.
     pub(super) fn set_pause(&mut self, paused: bool, duration: Option<Duration>) {
@@ -205,14 +214,8 @@ impl App {
     }
 
     pub(super) fn modified(&mut self) {
-        if self
-            .draft
-            .as_ref()
-            .and_then(|d| d.id)
-            .is_some_and(|id| !self.history.visible(id, None))
-        {
-            self.draft = None;
-        }
+        self.full = false;
+        self.drop_locked_draft();
         if !self.browse.stack.is_empty() {
             if !self.visible() {
                 self.browse.prune_queue(&self.history);

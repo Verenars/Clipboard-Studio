@@ -14,5 +14,5 @@ mod pasteboard;
 pub mod services;
 pub mod shortcut;
 
-pub use confirmation::confirm;
+pub use confirmation::{alert, choose_file, confirm};
 pub use pasteboard::Pasteboard;

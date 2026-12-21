@@ -1,42 +1,84 @@
 //! Stable ranking for suggestions from the foreground application.
 use clipboard_core::{Filter, History};
+
+/// Words in application names, by the content usually pasted into them.
+/// Browsers precede image tools for "Safari Technology Preview".
+const APPS: [(Filter, &[&str]); 4] = [
+    (
+        Filter::Code,
+        &[
+            "alacritty",
+            "bbedit",
+            "clion",
+            "code",
+            "cursor",
+            "emacs",
+            "ghostty",
+            "goland",
+            "intellij",
+            "iterm",
+            "iterm2",
+            "kitty",
+            "macvim",
+            "nova",
+            "phpstorm",
+            "pycharm",
+            "rustrover",
+            "sublime",
+            "terminal",
+            "vscodium",
+            "warp",
+            "webstorm",
+            "wezterm",
+            "windsurf",
+            "xcode",
+            "zed",
+        ],
+    ),
+    (Filter::Files, &["finder", "dosyalar"]),
+    (
+        Filter::Links,
+        &[
+            "arc", "brave", "browser", "chrome", "chromium", "edge", "firefox", "mail", "opera",
+            "orion", "outlook", "safari", "vivaldi",
+        ],
+    ),
+    (
+        Filter::Images,
+        &[
+            "canva",
+            "designer",
+            "figma",
+            "fotoğraflar",
+            "illustrator",
+            "keynote",
+            "lightroom",
+            "photo",
+            "photos",
+            "photoshop",
+            "pixelmator",
+            "preview",
+            "sketch",
+            "önizleme",
+        ],
+    ),
+];
+
+/// Match whole words, so that "Research" is not taken for Arc.
+fn preferred(app: &str) -> Filter {
+    APPS.iter()
+        .find(|(_, names)| {
+            app.split(|c: char| !c.is_alphanumeric())
+                .any(|word| names.contains(&word))
+        })
+        .map_or(Filter::Text, |(filter, _)| *filter)
+}
+
 /// Stable, local suggestions. Only the previous application name and the
 /// already available clip metadata are used. No screen capture or AX reads.
 pub(super) fn rank(ids: &mut [u64], history: &History, app: &str) {
     let app = app.to_lowercase();
-    let wants = |names: &[&str]| names.iter().any(|needle| app.contains(needle));
-    let preferred = if wants(&[
-        "terminal",
-        "code",
-        "xcode",
-        "zed",
-        "iterm",
-        "warp",
-        "cursor",
-        "rustrover",
-    ]) {
-        Filter::Code
-    } else if wants(&["finder", "dosyalar"]) {
-        Filter::Files
-    } else if wants(&[
-        "photos",
-        "photo",
-        "önizleme",
-        "preview",
-        "figma",
-        "designer",
-        "keynote",
-        "pixelmator",
-        "sketch",
-    ]) {
-        Filter::Images
-    } else if wants(&[
-        "safari", "arc", "firefox", "chrome", "edge", "browser", "mail",
-    ]) {
-        Filter::Links
-    } else {
-        Filter::Text
-    };
+    let preferred = preferred(&app);
     // Search emits IDs in history order. Partition into eight stable buckets
     // instead of allocating a score map and sorting all clips for every keystroke.
     let mut groups: [Vec<u64>; 8] = std::array::from_fn(|_| Vec::new());
@@ -71,6 +113,30 @@ pub(super) fn rank(ids: &mut [u64], history: &History, app: &str) {
         for group in groups.iter().rev() {
             ids[start..start + group.len()].copy_from_slice(group);
             start += group.len();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn application_names_match_by_whole_words() {
+        for (app, filter) in [
+            ("Visual Studio Code", Filter::Code),
+            ("iTerm2", Filter::Code),
+            ("Finder", Filter::Files),
+            ("Safari Technology Preview", Filter::Links),
+            ("Microsoft Edge", Filter::Links),
+            ("Adobe Photoshop 2026", Filter::Images),
+            ("Önizleme", Filter::Images),
+            ("Fotoğraflar", Filter::Images),
+            ("ResearchGate", Filter::Text),
+            ("Knowledge Base", Filter::Text),
+            ("Notlar", Filter::Text),
+        ] {
+            assert_eq!(preferred(&app.to_lowercase()), filter, "{app}");
         }
     }
 }

@@ -136,7 +136,7 @@ impl Shelf {
             view,
             rect((w / 2.).round() - 24., 4., 48., 4.),
             2.,
-            &NSColor::labelColor().colorWithAlphaComponent(0.16),
+            &NSColor::tertiaryLabelColor(),
         );
         let mut buttons = Vec::new();
         let mut x = 20.;
@@ -156,6 +156,8 @@ impl Shelf {
             BOARDS,
             rect(if wide { 255. } else { 104. }, 14., board_width, 31.),
         );
+        boards.setToolTip(Some(ns_string!("Kartı bir panoya eklemek için ⇧⌘N")));
+        set_name(&boards, "Panolar");
         for (i, (glyph, title)) in features.into_iter().enumerate() {
             if i == 2 {
                 x = if wide { 255. } else { 104. } + board_width + 12.;

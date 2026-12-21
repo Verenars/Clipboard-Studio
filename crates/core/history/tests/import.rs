@@ -42,24 +42,21 @@ fn import_skips_locks_expiry_and_filtered_payloads() -> TestResult {
     src.settings.skip_secrets = false;
     insert(&mut src, "eski")?;
     src.entries[0].timestamp = 1;
-    src.push(plain("atlanmalı"), "Tarayıcı".into())
-        .ok_or("excluded")?;
+    src.push(plain("atlanmalı"), "Tarayıcı".into())?;
     src.push(
         Content::Image {
             data: vec![1],
             png: true,
         },
         "Resim".into(),
-    )
-    .ok_or("image")?;
+    )?;
     src.push(
         Content::Text {
             plain: "kapalı".into(),
             rich: Some(Rich::Rtf(vec![1])),
         },
         "Editör".into(),
-    )
-    .ok_or("hidden")?;
+    )?;
     let private = insert(&mut src, "gizli pano")?;
     src.assign_board(private, "kisisel");
     insert(&mut src, "-----BEGIN PRIVATE KEY-----")?;
@@ -67,10 +64,10 @@ fn import_skips_locks_expiry_and_filtered_payloads() -> TestResult {
     src.set_locked("kisisel", true);
     assert_eq!(dst.merge_import(&src), 0);
     src.set_locked("kisisel", false);
+    // Pausing capture must not make an explicitly chosen backup vanish.
     dst.settings.paused = true;
-    assert_eq!(dst.merge_import(&src), 0);
-    dst.settings.paused = false;
     assert_eq!(dst.merge_import(&src), 1);
+    assert!(dst.settings.paused);
     assert_eq!(dst.items().len(), 2);
     assert_eq!(dst.search("geçerli", Filter::All).len(), 1);
     assert_eq!(dst.merge_import(&src), 0);

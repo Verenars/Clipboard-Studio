@@ -1,9 +1,9 @@
 //! Reuse live card views when selection, filtering or scrolling changes.
 use super::{Card, EmptyState, Shelf, Target};
-use crate::widgets::{muted, rect, symbol, tint};
+use crate::widgets::{muted, rect, set_hint, symbol, tint};
 use crate::{action::*, widgets::Obj};
 use clipboard_core::{Filter, History};
-use clipboard_presentation::{Browse, TABS};
+use clipboard_presentation::{Browse, Recording, TABS, empty_message};
 use objc2_app_kit::*;
 use objc2_foundation::{NSString, ns_string};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -107,7 +107,7 @@ impl Shelf {
         b: &Browse,
         status: &str,
         direct: bool,
-        permission: bool,
+        recording: Recording,
     ) {
         let names = history.boards();
         if names != self.names
@@ -133,8 +133,6 @@ impl Shelf {
                 .position(|s| s == &b.board)
                 .map_or(0, |i| i as isize + 1),
         );
-        self.boards
-            .setToolTip(Some(ns_string!("Kartı bir panoya eklemek için ⇧⌘N")));
         self.boards.setEnabled(!self.names.is_empty());
         if self.search.stringValue().to_string() != b.query {
             self.search.setStringValue(&NSString::from_str(&b.query));
@@ -166,11 +164,14 @@ impl Shelf {
             )
             .as_deref(),
         );
-        self.pause.setToolTip(Some(&NSString::from_str(if paused {
-            "Kayda devam et  ⌘T"
-        } else {
-            "Kaydı duraklat  ⌘T"
-        })));
+        set_hint(
+            &self.pause,
+            if paused {
+                "Kayda devam et  ⌘T"
+            } else {
+                "Kaydı duraklat  ⌘T"
+            },
+        );
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |t| t.as_secs());
@@ -236,46 +237,7 @@ impl Shelf {
         }
         let empty = b.ids.is_empty();
         if empty {
-            let (heading, detail) = if b.queuing {
-                (
-                    "Yapıştırma sırası boş",
-                    "Geçmiş’te kartları seçip ⇧⌘C ile sıraya ekleyin.",
-                )
-            } else if paused {
-                (
-                    "Kayıt duraklatıldı",
-                    "Sağ üstteki oynat düğmesiyle kayda devam edin.",
-                )
-            } else if permission {
-                (
-                    "Pano izni gerekiyor",
-                    "Sistem Ayarları’nda Clipboard Studio için diğer uygulamalardan yapıştırmaya izin verin.",
-                )
-            } else if !b.query.is_empty() {
-                (
-                    "Eşleşme bulunamadı",
-                    "Aramayı kısaltın veya başka bir içerik türü seçin.",
-                )
-            } else if b.filter == Filter::Pinned {
-                (
-                    "Sabitlenenler burada",
-                    "Bir kartın iğnesine tıklayın veya ⌘P tuşlarına basın.",
-                )
-            } else if b.filter != Filter::All {
-                (
-                    "Bu türde kayıt yok",
-                    "Tüm kartları görmek için Geçmiş’i seçin.",
-                )
-            } else {
-                (
-                    "Clipboard Studio",
-                    if direct {
-                        "⌘C ile kopyalayın. Yapıştırmak için karta tıklayın, önizlemek için Boşluk’a basın."
-                    } else {
-                        "⌘C ile kopyalayın. Kartı seçip ↩ ile kullanın, Boşluk ile önizleyin."
-                    },
-                )
-            };
+            let (heading, detail) = empty_message(b, recording, direct);
             let state = self
                 .empty
                 .get_or_insert_with(|| EmptyState::new(&self.card_area));
@@ -299,6 +261,12 @@ impl Shelf {
         } else {
             "Kopyala   ↵"
         }));
+        // A disabled primary button keeps its tint, and its title fades into it.
+        self.use_button.setTintProminence(if empty {
+            NSTintProminence::None
+        } else {
+            NSTintProminence::Primary
+        });
         self.use_button.setEnabled(!empty);
         self.update_selection(history, b);
     }

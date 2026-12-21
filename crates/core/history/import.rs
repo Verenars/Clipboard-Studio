@@ -8,10 +8,11 @@ use std::collections::{HashMap, HashSet};
 impl History {
     /// Accept newest eligible backup entries first, up to the unused capacity.
     /// Assign fresh IDs so a backup never aliases an existing archive record.
+    /// Choosing a backup is explicit, so a pause of automatic capture does not
+    /// turn it into a silent no-op.
     pub fn merge_import(&mut self, source: &History) -> usize {
         let limit = self.settings.limit.clamp(1, MAX_ENTRIES);
-        if self.settings.paused || !source.settings.locked.is_empty() || self.entries.len() >= limit
-        {
+        if !source.settings.locked.is_empty() || self.entries.len() >= limit {
             return 0;
         }
 
@@ -51,7 +52,7 @@ impl History {
             }
             if item.bytes > remaining
                 || (!item.pinned && lifetime != 0 && now.saturating_sub(item.timestamp) >= lifetime)
-                || !self.settings.allows(&item.content, &item.source)
+                || !self.settings.accepts(&item.content, &item.source)
                 || protected.contains(&item.content.payload())
             {
                 continue;
@@ -105,7 +106,7 @@ mod tests {
             },
             "Test".into(),
         )
-        .ok_or("push")
+        .map_err(|_| "push")
     }
 
     #[test]

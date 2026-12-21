@@ -31,7 +31,7 @@ mod navigation {
                 },
                 "Test".into(),
             )
-            .ok_or("push")
+            .map_err(|_| "push")
         };
         let first = add(&mut h, "ilk")?;
         let mut b = Browse::default();
@@ -62,7 +62,7 @@ mod selection {
         };
         let mut b = Browse::default();
         for n in 1..=4 {
-            h.push(image(n), "Test".into()).ok_or("image")?;
+            h.push(image(n), "Test".into()).map_err(|_| "image")?;
         }
         b.refresh(&h, true, |_, _| None);
         let [a, old, c, d] = b.ids[..] else {
@@ -71,7 +71,7 @@ mod selection {
         b.stack = vec![d, old, a];
         b.select(1);
         b.choose(2, true, false);
-        let new = h.replace(old, image(5)).ok_or("rotate")?;
+        let new = h.replace(old, image(5)).map_err(|_| "rotate")?;
         b.replace_id(old, new);
         b.refresh(&h, false, |_, _| None);
         assert_eq!(b.current(), Some(c));
@@ -111,7 +111,7 @@ mod selection {
                 },
                 "Zed".into(),
             )
-            .ok_or("code")?;
+            .map_err(|_| "code")?;
         let link = h
             .push(
                 Content::Text {
@@ -120,7 +120,7 @@ mod selection {
                 },
                 "Safari".into(),
             )
-            .ok_or("link")?;
+            .map_err(|_| "link")?;
         let mut b = Browse {
             suggest_for: Some("Xcode".into()),
             ..Browse::default()
@@ -145,7 +145,7 @@ mod selection {
                 },
                 "Test".into(),
             )
-            .ok_or("push")?;
+            .map_err(|_| "push")?;
         h.assign_board(id, "Kişisel");
         let mut b = Browse::default();
         b.refresh(&h, true, |_, _| None);
@@ -181,7 +181,7 @@ mod queue {
             ..Browse::default()
         };
         for i in 0..120 {
-            let id = history.push(text(i), "Notes".into()).ok_or("clip")?;
+            let id = history.push(text(i), "Notes".into()).map_err(|_| "clip")?;
             if i % 5 != 0 {
                 b.stack.push(id);
             }
@@ -212,8 +212,10 @@ mod queue {
         assert!(history.take(b.stack[45]).is_some());
         history
             .push(text(120), "Notes".into())
-            .ok_or("replacement")?;
-        history.push(text(1), "Safari".into()).ok_or("recopy")?;
+            .map_err(|_| "replacement")?;
+        history
+            .push(text(1), "Safari".into())
+            .map_err(|_| "recopy")?;
         b.stack.extend([u64::MAX, 0]);
         verify(&mut b, &history);
         assert!(history.set_locked("Private", false));
@@ -236,7 +238,7 @@ mod queue {
                     },
                     "App".into(),
                 )
-                .ok_or("clip")?;
+                .map_err(|_| "clip")?;
         }
         let ids: Vec<_> = history.items().iter().map(|entry| entry.id).collect();
         let mut b = Browse {
@@ -282,7 +284,7 @@ mod queue {
                     },
                     "App".into(),
                 )
-                .ok_or("kart")?;
+                .map_err(|_| "kart")?;
             if n % 3 == 0 {
                 h.assign_board(id, "Kilitli");
             }
@@ -328,7 +330,7 @@ mod queue {
                     },
                     "Notes".into(),
                 )
-                .ok_or("kart")?,
+                .map_err(|_| "kart")?,
             );
         }
         let mut b = Browse {

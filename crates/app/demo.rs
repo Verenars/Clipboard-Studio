@@ -118,7 +118,7 @@ pub(crate) fn populate(board: &mut Pasteboard, history: &mut History) -> Result<
         };
         let id = history
             .push(captured, source.to_owned())
-            .ok_or_else(|| format!("{source} örneği geçmişe eklenemedi."))?;
+            .map_err(|error| format!("{source} örneği geçmişe eklenemedi. {error}"))?;
         if pin && !history.toggle_pin(id) {
             return Err(format!("{source} örneği sabitlenemedi."));
         }

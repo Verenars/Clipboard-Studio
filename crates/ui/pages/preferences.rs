@@ -37,6 +37,7 @@ impl Preferences {
         history: &History,
         status: &str,
         login_enabled: bool,
+        archive_unreadable: bool,
     ) -> Self {
         let s = &history.settings;
         let action = |tag, frame, title: &str, glyph: &str| {
@@ -170,6 +171,7 @@ impl Preferences {
                 NSControlStateValueOff
             });
             switch.setToolTip(Some(&NSString::from_str(help)));
+            set_name(&switch, title);
             // SAFETY: The application keeps Target alive while this window
             // exists. Its switchAction: method accepts exactly one NSSwitch.
             unsafe {
@@ -185,8 +187,10 @@ impl Preferences {
             view.addSubview(&switch);
         }
 
-        let menu = |x: f64, y: f64, tag, options: &[usize], selected| {
+        let menu = |x: f64, index, glyph, title, tag, options: &[usize], selected| {
+            let y = row(x, index, glyph, title);
             let control = popup(view, target, tag, rect(x + 213., y + 7., 126., 30.));
+            set_name(&control, title);
             for (index, &value) in options.iter().enumerate() {
                 let text = match tag {
                     SHORTCUT => clipboard_presentation::shortcut_name(value).to_owned(),
@@ -203,7 +207,9 @@ impl Preferences {
         };
         let shortcut = menu(
             GENERAL,
-            row(GENERAL, 0, "keyboard", "Panel kısayolu"),
+            0,
+            "keyboard",
+            "Panel kısayolu",
             SHORTCUT,
             &Self::SHORTCUTS,
             s.shortcut,
@@ -220,14 +226,18 @@ impl Preferences {
         );
         let limit = menu(
             PRIVACY,
-            row(PRIVACY, 3, "number", "Kayıt sınırı"),
+            3,
+            "number",
+            "Kayıt sınırı",
             LIMIT,
             &Self::LIMITS,
             s.limit,
         );
         let retention = menu(
             PRIVACY,
-            row(PRIVACY, 4, "calendar", "Saklama süresi"),
+            4,
+            "calendar",
+            "Saklama süresi",
             RETAIN,
             &Self::DAYS,
             s.retention_days as usize,
@@ -250,6 +260,7 @@ impl Preferences {
             &NSString::from_str(&s.excluded.join(", ")),
             view.mtm(),
         );
+        set_name(&excluded, "Hariç tutulan uygulamalar");
         excluded.setUsesSingleLineMode(true);
         excluded.setPlaceholderString(Some(ns_string!(
             "Örn. 1Password, Bitwarden, com.apple.Passwords"
@@ -266,7 +277,17 @@ impl Preferences {
         };
         icon(view, rect(25., 438., 16., 16.), "info.circle", &muted());
         note(view, rect(48., 437., 690., 21.), notice, 12.5);
-        let message = label(view, rect(25., 472., 710., 21.), status, 13., 0.18);
+        let mut width = 710.;
+        if archive_unreadable {
+            action(
+                NEW_ARCHIVE,
+                rect(584., 465., 156., 32.),
+                "Yeni arşiv başlat…",
+                "",
+            );
+            width -= 160.;
+        }
+        let message = label(view, rect(25., 472., width, 21.), status, 13., 0.18);
         message.setTextColor(Some(&NSColor::controlAccentColor()));
         plate(
             view,

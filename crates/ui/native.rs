@@ -2,6 +2,8 @@
 mod menu;
 mod status;
 
+pub use menu::Selection;
+
 use crate::{Events, action::*};
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,

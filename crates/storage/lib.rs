@@ -39,7 +39,7 @@ pub enum OpenError {
     #[error("Arşiv kilidi geçersiz.")]
     InvalidLock,
     /// A second writer cannot safely share this archive.
-    #[error("Clipboard Studio zaten açık veya geçmiş kilitli.")]
+    #[error("Clipboard Studio zaten açık. Menü çubuğundaki simgesini kullanın.")]
     Locked,
     /// The filesystem could not open or secure the archive.
     #[error(transparent)]
@@ -49,6 +49,25 @@ pub enum OpenError {
 struct Writer {
     cancel: Arc<AtomicBool>,
     handle: JoinHandle<Result<(), StoreError>>,
+}
+
+/// Keeps the files of an archive that could not be read.
+const SET_ASIDE: &str = "Okunamayan arşiv";
+
+/// Create an empty private folder without reusing an earlier one.
+fn fresh_folder(parent: &Path) -> io::Result<PathBuf> {
+    let mut path = parent.join(SET_ASIDE);
+    let mut number = 1;
+    loop {
+        match fs::DirBuilder::new().mode(0o700).create(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && number < 1000 => {
+                number += 1;
+                path = parent.join(format!("{SET_ASIDE} {number}"));
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// A dangling symlink or an inspection failure still needs the normal
@@ -143,6 +162,45 @@ impl Storage {
             history,
             first,
         ))
+    }
+
+    /// Move an unreadable archive into its own folder and allow saving again.
+    /// Nothing is deleted or overwritten, so a copy can still be examined.
+    ///
+    /// # Errors
+    /// If a file cannot be moved, those already moved return to their place
+    /// and the archive stays [`Self::blocked`].
+    pub fn set_aside(&mut self) -> io::Result<()> {
+        if !self.blocked {
+            return Ok(());
+        }
+        let index = &self.path;
+        let folder = fresh_folder(index.parent().ok_or(io::ErrorKind::NotFound)?)?;
+        let mut moved = Vec::new();
+        for path in [
+            index.clone(),
+            index.with_extension("bin.part"),
+            index.with_extension("bin.d"),
+        ] {
+            let Some(name) = path.file_name().filter(|_| !absent(&path)) else {
+                continue;
+            };
+            let kept = folder.join(name);
+            if let Err(error) = fs::rename(&path, &kept) {
+                for (path, kept) in &moved {
+                    fs::rename(kept, path)?;
+                }
+                fs::remove_dir(&folder)?;
+                return Err(error);
+            }
+            moved.push((path, kept));
+        }
+        if moved.is_empty() {
+            fs::remove_dir(&folder)?;
+        }
+        self.blocked = false;
+        self.disk_history = false;
+        Ok(())
     }
 
     /// An unchanged preferences-only index has nothing to flush on relaunch.

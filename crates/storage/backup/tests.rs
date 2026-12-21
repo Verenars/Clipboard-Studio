@@ -1,22 +1,20 @@
 use super::*;
 use crate::test_support::{Temporary, TestResult};
-use clipboard_core::Content;
+use clipboard_core::{Content, Refusal};
 use std::os::unix::fs::symlink;
 
 fn local_volume(_: &Path) -> bool {
     true
 }
 
-fn add(history: &mut History, text: &str, source: &str) -> Result<u64, &'static str> {
-    history
-        .push(
-            Content::Text {
-                plain: text.into(),
-                rich: None,
-            },
-            source.into(),
-        )
-        .ok_or("push")
+fn add(history: &mut History, text: &str, source: &str) -> Result<u64, Refusal> {
+    history.push(
+        Content::Text {
+            plain: text.into(),
+            rich: None,
+        },
+        source.into(),
+    )
 }
 
 #[test]
@@ -232,7 +230,7 @@ fn large_payload_backups_round_trip_on_both_sides_of_inline_threshold() -> TestR
             rich: Some(Rich::Rtf(vec![2; 32])),
         },
     ] {
-        source.push(content, "Test".into()).ok_or("push")?;
+        source.push(content, "Test".into()).map_err(|_| "push")?;
     }
     save_new(&path, &source, local_volume)?;
     let mut restored = History::new();

@@ -13,7 +13,7 @@ fn dedup_updates_search_but_preserves_pin_and_shared_payload() -> TestResult {
     );
     assert_eq!(
         h.push(plain("İZMİR,  ığdır\nCafé"), "Notlar".into()),
-        Some(id)
+        Ok(id)
     );
     assert_eq!(h.search("", Filter::All), [id, other]);
     assert!(h.search("editor", Filter::Pinned).is_empty());
@@ -37,7 +37,7 @@ fn pinned_capacity_never_discards_pins() -> TestResult {
     let recent = insert(&mut h, "yeni")?;
     assert!(h.get(old).is_none());
     assert!(h.toggle_pin(recent));
-    assert_eq!(h.push(plain("üçüncü"), String::new()), None);
+    assert_eq!(h.push(plain("üçüncü"), String::new()), Err(Refusal::Full));
     assert_eq!(h.search("", Filter::All), [recent, pin]);
     assert!(h.toggle_pin(recent));
     assert!(h.clear_unpinned());
@@ -140,7 +140,7 @@ fn reject_empty_partial_or_over_budget_content() {
             rich: Some(Rich::Rtf(vec![0; MAX_CLIP_BYTES])),
         },
     ] {
-        assert!(h.push(invalid, String::new()).is_none());
+        assert!(h.push(invalid, String::new()).is_err());
     }
     assert!(h.items().is_empty());
 }
@@ -150,15 +150,13 @@ fn total_byte_ceiling_evicts_oldest_unpinned_first() -> TestResult {
     let mut h = History::new();
     let count = MAX_HISTORY_BYTES / MAX_CLIP_BYTES;
     for n in 0..=count {
-        let id = h
-            .push(
-                Content::Image {
-                    data: vec![n as u8; MAX_CLIP_BYTES],
-                    png: true,
-                },
-                String::new(),
-            )
-            .ok_or("image")?;
+        let id = h.push(
+            Content::Image {
+                data: vec![n as u8; MAX_CLIP_BYTES],
+                png: true,
+            },
+            String::new(),
+        )?;
         if n == 0 {
             h.toggle_pin(id);
         }
@@ -166,6 +164,33 @@ fn total_byte_ceiling_evicts_oldest_unpinned_first() -> TestResult {
     assert_eq!(h.items().len(), count);
     assert!(h.items()[count - 1].pinned);
     assert!(matches!(&*h.items()[count - 2].content, Content::Image { data, .. } if data[0] == 2));
+    Ok(())
+}
+
+/// The caller can tell a lasting lack of room from a copy that the settings
+/// leave out, and recording resumes as soon as one card is unpinned.
+#[test]
+fn pins_that_use_up_the_byte_budget_report_a_full_history() -> TestResult {
+    let mut h = History::new();
+    for n in 0..MAX_HISTORY_BYTES / MAX_CLIP_BYTES {
+        let id = h.push(
+            Content::Image {
+                data: vec![n as u8; MAX_CLIP_BYTES],
+                png: true,
+            },
+            String::new(),
+        )?;
+        assert!(h.toggle_pin(id));
+    }
+    assert_eq!(insert(&mut h, "yeni"), Err(Refusal::Full));
+    h.settings.paused = true;
+    assert_eq!(insert(&mut h, "yeni"), Err(Refusal::Unwanted));
+    h.settings.paused = false;
+    let newest = h.items().first().ok_or("image")?.id;
+    assert!(h.toggle_pin(newest));
+    let id = insert(&mut h, "yeni")?;
+    assert_eq!(h.items().first().map(|e| e.id), Some(id));
+    assert!(h.get(newest).is_none());
     Ok(())
 }
 
@@ -226,7 +251,7 @@ fn capture_handles_a_full_shelf_limit_changes_bulk_load_and_restore() -> TestRes
     let imported = h.search("disaridan", Filter::All)[0];
     assert_eq!(insert(&mut h, "Dışarıdan")?, imported);
     assert_eq!(h.items().len(), 4);
-    let edited = h.replace(imported, plain("değişti")).ok_or("edited")?;
+    let edited = h.replace(imported, plain("değişti"))?;
     assert_eq!(insert(&mut h, "değişti")?, edited);
     assert_eq!(h.items().len(), 4);
     Ok(())

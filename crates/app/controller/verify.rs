@@ -116,10 +116,31 @@ fn run(a: &mut App) -> Result<(), String> {
         a.panel.as_ref().and_then(Panel::editor).is_none(),
         "Açılışta klavye odağı",
     )?;
+    // Compare pictures of the same appearance whatever the system uses now,
+    // and enter the dark one by a switch, as an open application does.
+    let application = NSApplication::sharedApplication(a.mtm);
+    // SAFETY: Both constants are immutable and always available.
+    let (light, dark) = unsafe {
+        (
+            objc2_app_kit::NSAppearanceNameAqua,
+            objc2_app_kit::NSAppearanceNameDarkAqua,
+        )
+    };
+    let appearance =
+        |name| objc2_app_kit::NSAppearance::appearanceNamed(name).ok_or("Görünüm bulunamadı");
+    let (light, dark) = (appearance(light)?, appearance(dark)?);
+    application.setAppearance(Some(&light));
+    a.show_shelf();
     let output = std::path::Path::new("target/ui");
     std::fs::create_dir_all(output).map_err(|e| e.to_string())?;
     let snapshot = |app: &App, name: &str| -> Result<(), String> {
-        let bytes = app.panel.as_ref().ok_or("Panel yok")?.demo_png()?;
+        let panel = app.panel.as_ref().ok_or("Panel yok")?;
+        let unnamed = panel.unnamed_controls();
+        check(
+            unnamed == 0,
+            &format!("VoiceOver adı ({name}, {unnamed} düğme)"),
+        )?;
+        let bytes = panel.demo_png()?;
         std::fs::write(output.join(format!("{name}.png")), bytes).map_err(|e| e.to_string())
     };
     snapshot(a, "shelf")?;
@@ -135,14 +156,10 @@ fn run(a: &mut App) -> Result<(), String> {
         "Değişmeyen metinde HTML koruma",
     )?;
     a.command(CLEAR_SEARCH);
-    let application = NSApplication::sharedApplication(a.mtm);
-    // SAFETY: The system appearance constant is an immutable, always available name.
-    let name = unsafe { objc2_app_kit::NSAppearanceNameDarkAqua };
-    let dark = objc2_app_kit::NSAppearance::appearanceNamed(name).ok_or("Koyu görünüm yok")?;
     application.setAppearance(Some(&dark));
     a.show_shelf();
     snapshot(a, "dark")?;
-    application.setAppearance(None);
+    application.setAppearance(Some(&light));
     a.show_shelf();
     a.insert_filter("app:\"Safari\"");
     check(a.browse.ids.len() == 1, "Kaynak filtresi")?;
@@ -426,6 +443,9 @@ fn run(a: &mut App) -> Result<(), String> {
     )?;
     a.command(ESCAPE);
     check_calendar_refresh(a)?;
+    check_source_exclusion(a)?;
+    check_full_history(a)?;
+    check_unlock(a)?;
     image::check_selection(a)?;
     draft::check_resume(a)?;
     preview::check_reuse(a)?;
@@ -464,6 +484,139 @@ fn check_queue_undo(a: &mut App) -> Result<(), String> {
     a.command(STACK_CLEAR);
     a.command(UNDO);
     check(a.browse.stack.is_empty(), "Boşaltılmış sırayı geri getirme")
+}
+
+/// The context menu offers only sources that future copies can come from.
+fn check_source_exclusion(a: &mut App) -> Result<(), String> {
+    let excluded = a.history.settings.excluded.clone();
+    let own = a
+        .history
+        .add(
+            Content::Text {
+                plain: "kendi kartı".into(),
+                rich: None,
+            },
+            "Clipboard Studio".into(),
+        )
+        .map_err(|reason| reason.to_string())?;
+    a.insert_filter("app:\"Clipboard Studio\"");
+    a.command(IGNORE_SOURCE);
+    check(
+        a.browse.current() == Some(own)
+            && a.ignorable_source().is_none()
+            && a.history.settings.excluded == excluded,
+        "Kendi kartlarını hariç tutmama",
+    )?;
+    a.insert_filter("app:\"Notlar\"");
+    let cards = a.browse.ids.clone();
+    check(
+        a.ignorable_source() == Some("Notlar"),
+        "Kaynağı hariç tutma komutu",
+    )?;
+    a.command(IGNORE_SOURCE);
+    check(
+        a.history.settings.excludes("notlar")
+            && a.ignorable_source().is_none()
+            && a.browse.ids == cards,
+        "Kaynağı hariç tutup kartları koruma",
+    )?;
+    a.history.settings.excluded = excluded;
+    a.history.take(own);
+    a.command(CLEAR_SEARCH);
+    Ok(())
+}
+
+/// Pinned cards are never evicted. Once they fill the history, the panel must
+/// say that a copy was lost until there is room again.
+fn check_full_history(a: &mut App) -> Result<(), String> {
+    let copy = |a: &mut App, plain: &str| {
+        let content = Content::Text {
+            plain: plain.into(),
+            rich: None,
+        };
+        check(a.board.demo_feed(&content), "Sınır kopyası")?;
+        a.tick();
+        Ok::<_, String>(a.history.items().iter().any(|e| *e.content == content))
+    };
+    // A notice from an earlier step would hide the lasting status.
+    a.message = None;
+    let before = a.history.clone();
+    let pins = before.items().iter().filter(|e| e.pinned).count();
+    check(pins > 0, "Sabit örnek kart")?;
+    a.history.settings.limit = pins;
+    let normal = a.status(false);
+    check(
+        !copy(a, "sığmayan kopya")?
+            && a.status(false) != normal
+            && a.settings_status() == a.status(false),
+        "Kaydedilmeyen kopyayı bildirme",
+    )?;
+    a.history.settings.limit = pins + 1;
+    check(
+        copy(a, "sığan kopya")? && a.status(false) == normal,
+        "Yer açılınca uyarıyı kaldırma",
+    )?;
+    a.history = before;
+    a.refresh(true);
+    Ok(())
+}
+
+const LOCKED: &str = "Kilitli";
+
+/// Keep a card on a locked board for the duration of one test.
+fn with_locked_card(
+    a: &mut App,
+    id: u64,
+    test: impl FnOnce(&mut App) -> Result<(), String>,
+) -> Result<(), String> {
+    let pinned = a.history.get(id).is_some_and(|entry| entry.pinned);
+    check(
+        a.history.assign_board(id, LOCKED) && a.history.set_locked(LOCKED, true),
+        "Panoyu kilitle",
+    )?;
+    let result = test(a);
+    a.history.set_locked(LOCKED, false);
+    a.history.assign_board(id, "");
+    if !pinned {
+        a.history.toggle_pin(id);
+    }
+    result
+}
+
+/// Replace the system's authentication with a decision that is already made.
+fn check_unlock(a: &mut App) -> Result<(), String> {
+    // The own process is never reported as the application in front.
+    let own = i32::try_from(std::process::id()).map_err(|error| error.to_string())?;
+    let id = a.browse.current().ok_or("Kilitlenecek kart yok.")?;
+    with_locked_card(a, id, |a| {
+        for (granted, pid, opens) in [
+            (false, None, false),
+            (true, Some(own), false),
+            (true, None, true),
+        ] {
+            a.command(CLOSE);
+            let (sender, result) = std::sync::mpsc::channel();
+            sender.send(granted).map_err(|error| error.to_string())?;
+            a.auth = Some(Authentication {
+                result,
+                board: LOCKED.into(),
+                since: Instant::now(),
+                pid,
+            });
+            a.poll_auth();
+            check(
+                a.visible() == opens
+                    && a.auth.is_none()
+                    && a.browse.unlocked.is_some() == opens
+                    && a.browse.ids.contains(&id) == opens,
+                "Kilitli panoyu yalnızca onaydan sonra aç",
+            )?;
+        }
+        a.command(CLOSE);
+        Ok(())
+    })?;
+    a.command(OPEN);
+    Ok(())
 }
 
 /// Simulate a calendar change without keeping the test open until midnight.

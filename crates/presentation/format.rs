@@ -1,11 +1,13 @@
 //! Bounded descriptions for native cards.
-use clipboard_core::{Content, Entry};
+
+/// Binary multiples with a Turkish decimal comma.
 pub fn size_label(len: usize) -> String {
-    match len {
-        0..1024 => format!("{len} B"),
-        1024..1048576 => format!("{:.1} KB", len as f64 / 1024.0),
-        _ => format!("{:.1} MB", len as f64 / 1_048_576.0),
-    }
+    let (unit, name) = match len {
+        0..1024 => return format!("{len} B"),
+        1024..1_048_576 => (1024., "KB"),
+        _ => (1_048_576., "MB"),
+    };
+    format!("{:.1} {name}", len as f64 / unit).replace('.', ",")
 }
 
 pub fn age(seconds: u64) -> String {
@@ -17,26 +19,31 @@ pub fn age(seconds: u64) -> String {
     }
 }
 
-pub fn caption(entry: &Entry) -> String {
-    match &*entry.content {
-        Content::Text { plain, .. } => {
-            let text: String = plain.trim_start().chars().take(130).collect();
-            text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// Encoding and size of a stored picture, in place of a missing thumbnail.
+pub fn image_label(png: bool, bytes: usize) -> String {
+    format!(
+        "{} görseli  ·  {}",
+        if png { "PNG" } else { "TIFF" },
+        size_label(bytes)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_use_a_decimal_comma_and_change_unit_at_binary_limits() {
+        for (bytes, expected) in [
+            (0, "0 B"),
+            (1023, "1023 B"),
+            (1024, "1,0 KB"),
+            (1536, "1,5 KB"),
+            (1_048_576, "1,0 MB"),
+            (8 * 1_048_576, "8,0 MB"),
+        ] {
+            assert_eq!(size_label(bytes), expected);
         }
-        Content::Image { data, png } => format!(
-            "{} görseli  ·  {}",
-            if *png { "PNG" } else { "TIFF" },
-            size_label(data.len())
-        ),
-        Content::Files(urls) => {
-            if let [url] = urls.as_slice() {
-                url.rsplit('/')
-                    .find(|part| !part.is_empty())
-                    .unwrap_or("Dosya")
-                    .replace("%20", " ")
-            } else {
-                format!("{} dosya", urls.len())
-            }
-        }
+        assert_eq!(image_label(false, 2560), "TIFF görseli  ·  2,5 KB");
     }
 }

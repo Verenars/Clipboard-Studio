@@ -3,7 +3,7 @@
 use clipboard_core::History;
 use clipboard_storage::backup;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSModalResponseOK, NSOpenPanel, NSSavePanel};
+use objc2_app_kit::{NSOpenPanel, NSSavePanel};
 use objc2_foundation::{
     NSArray, NSNumber, NSURL, NSURLIsUbiquitousItemKey, NSURLVolumeIsLocalKey, ns_string,
 };
@@ -24,7 +24,7 @@ pub fn export(mtm: MainThreadMarker, h: &History) -> Result<String, String> {
     panel.setMessage(Some(ns_string!(
         "Geçmişiniz yeni bir klasöre şifrelenmeden kaydedilir. Yalnızca sizin erişebildiğiniz yerel bir konum seçin."
     )));
-    if panel.runModal() != NSModalResponseOK {
+    if !clipboard_macos::choose_file(mtm, &panel) {
         return Ok("Yedekleme iptal edildi.".into());
     }
     let path = selected_path(panel.URL().as_deref())?;
@@ -42,7 +42,7 @@ pub fn import(mtm: MainThreadMarker, h: &mut History) -> Result<String, String> 
     panel.setMessage(Some(ns_string!(
         "Güvendiğiniz bir Clipboard Studio yedek klasörünü seçin. Mevcut öğeler ve ayarlar korunur."
     )));
-    if panel.runModal() != NSModalResponseOK {
+    if !clipboard_macos::choose_file(mtm, &panel) {
         return Ok("İçe aktarma iptal edildi.".into());
     }
     let path = selected_path(panel.URL().as_deref())?;

@@ -36,7 +36,7 @@ fn history_workload() -> Result<(), &'static str> {
         .collect::<Vec<_>>();
     run("insert_1000", 1, || {
         for (clip, source) in clips.drain(..) {
-            black_box(history.push(clip, source));
+            black_box(history.push(clip, source).is_ok());
         }
     });
     assert_eq!(history.items().len(), 1000);
@@ -102,7 +102,7 @@ fn history_workload() -> Result<(), &'static str> {
         .collect::<Vec<_>>();
     run("duplicate_1000", 1, || {
         for (clip, source) in repeats.drain(..) {
-            black_box(history.push(clip, source));
+            black_box(history.push(clip, source).is_ok());
         }
     });
     assert_eq!(history.items().len(), 1000);
@@ -118,7 +118,7 @@ fn queue_workload() -> Result<(), &'static str> {
     h.settings.limit = 1000;
     for i in 0..1000 {
         h.push(fixture(i), "Notlar".to_owned())
-            .ok_or("Eksik kart")?;
+            .map_err(|_| "Eksik kart")?;
     }
     let mut b = Browse::default();
     b.refresh(&h, true, |_, _| None);

@@ -5,17 +5,18 @@ use crate::{
     launch::Mode,
     wake::{Timer, Wake},
 };
-use clipboard_core::{Content, Filter, History, Removed};
+use clipboard_core::{Content, Filter, History, Refusal, Removed};
 use clipboard_macos::{
     Pasteboard, calendar, direct, services,
     shortcut::{self, Shortcut},
 };
-use clipboard_presentation::{Browse, TABS};
+use clipboard_presentation::{Browse, Recording, TABS};
 use clipboard_storage::Storage;
-use clipboard_ui::{Events, Native, Page, Panel, action::*};
+use clipboard_ui::{Events, Native, Page, Panel, Selection, action::*};
 use objc2::{MainThreadMarker, Message, rc::Retained};
 use objc2_app_kit::{
-    NSApplication, NSEvent, NSEventModifierFlags as Flags, NSEventType, NSMenu, NSTextView, NSView,
+    NSApplication, NSEvent, NSEventModifierFlags as Flags, NSEventType, NSMenu, NSText, NSTextView,
+    NSView,
 };
 use objc2_foundation::{NSString, ns_string};
 use std::{
@@ -58,15 +59,9 @@ struct Authentication {
     result: std::sync::mpsc::Receiver<bool>,
     board: String,
     since: Instant,
+    /// The application behind the panel. Unknown if the user opened the panel
+    /// by launching this application again.
     pid: Option<i32>,
-}
-
-/// A temporarily hidden edit. Never part of History or a disk snapshot.
-struct Draft {
-    id: Option<u64>,
-    text: String,
-    selection: objc2_foundation::NSRange,
-    deadline: Instant,
 }
 
 struct App {
@@ -84,8 +79,10 @@ struct App {
     storage: Option<Storage>,
     board: Pasteboard,
     history: History,
+    /// Pinned cards left no room for the last copy.
+    full: bool,
     panel: Option<Panel>,
-    draft: Option<Draft>,
+    draft: Option<drafts::Draft>,
     browse: Browse,
     front: Option<i32>,
     source: Option<String>,
@@ -147,7 +144,7 @@ pub fn start(mtm: MainThreadMarker, mode: Mode, show: bool) -> Result<(), String
                 },
                 "Canlı test".into(),
             )
-            .ok_or("Deneme kartı oluşmadı")?;
+            .map_err(|error| format!("Deneme kartı oluşmadı. {error}"))?;
         (None, history, board, false)
     } else if mode == Mode::Idle {
         let mut history = History::new();
@@ -190,6 +187,7 @@ pub fn start(mtm: MainThreadMarker, mode: Mode, show: bool) -> Result<(), String
         resume_at: None,
         storage,
         history,
+        full: false,
         board,
         panel: None,
         draft: None,
@@ -208,8 +206,10 @@ pub fn start(mtm: MainThreadMarker, mode: Mode, show: bool) -> Result<(), String
         last_scroll: Instant::now(),
     };
     app.schedule();
-    let show =
-        show || first || app.shortcut.is_none() || app.storage.as_ref().is_some_and(|s| s.blocked);
+    // The paste test shows the panel once its receiver is in front. Opening it
+    // earlier would fix the target to the application that started the test.
+    let unreachable = app.shortcut.is_none() && !app.wait_for_receiver;
+    let show = show || first || unreachable || app.storage.as_ref().is_some_and(|s| s.blocked);
     APP.with(|state| *state.borrow_mut() = Some(app));
     if show && mode != Mode::Idle {
         command(OPEN)
@@ -268,7 +268,7 @@ pub fn deliver() {
             && !a.visible()
             && a.board.unchanged_since(generation)
         {
-            let sent = (!a.receiver || direct::receiver_front()) && direct::paste(pid);
+            let sent = (!a.receiver || direct::is_receiver(pid)) && direct::paste(pid);
             if a.receiver {
                 println!("DELIVERY={sent}");
             }
@@ -309,9 +309,9 @@ impl App {
         self.panel.as_ref().is_some_and(Panel::visible)
     }
     fn can_attempt_paste(&self) -> bool {
-        (self.storage.is_some() || (self.receiver && direct::receiver_front()))
-            && self.history.settings.direct
-            && self.front.is_some()
+        self.front.is_some_and(|pid| {
+            self.storage.is_some() || (self.receiver && direct::is_receiver(pid))
+        }) && self.history.settings.direct
             && direct::trusted()
     }
     fn is_direct(&self) -> bool {
@@ -320,11 +320,27 @@ impl App {
     fn notice(&mut self, msg: impl Into<String>) {
         self.message = Some((msg.into(), Instant::now()))
     }
+
+    /// Explain why a menu item or global shortcut had no effect. These also
+    /// work while the panel is hidden, where a status line would go unseen.
+    fn announce(&mut self, msg: impl Into<String>) {
+        let msg = msg.into();
+        self.notice(msg.clone());
+        if self.visible() {
+            self.render();
+        } else {
+            self.show_shelf();
+        }
+        if let Some(Page::Editor(editor)) = self.page() {
+            editor.say(&msg);
+        }
+    }
 }
 mod actions;
 mod boards;
 mod capture;
 mod contents;
+mod drafts;
 mod input;
 mod panel;
 mod paste;

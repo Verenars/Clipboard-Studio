@@ -72,6 +72,7 @@ fn shortcut(code: u16, symbol: Option<char>) -> Key {
             33 => '[',
             35 => 'p',
             38 => 'j',
+            43 => ',',
             45 => 'n',
             _ => return Physical(code),
         };
@@ -80,7 +81,22 @@ fn shortcut(code: u16, symbol: Option<char>) -> Key {
     Physical(code)
 }
 
+/// Whether a key without a shortcut should move typing into the search field.
+/// AppKit reports function keys as private-use characters that never produce
+/// text. No characters at all means a dead key, the first half of a letter.
+fn starts_search(characters: &str) -> bool {
+    characters.is_empty()
+        || characters
+            .chars()
+            .any(|c| !c.is_control() && !matches!(c, '\u{f700}'..='\u{f7ff}'))
+}
+
 pub fn key(e: &NSEvent) -> bool {
+    // An input method owns Return, Esc and the arrows until it has finished
+    // composing the current characters.
+    if with(|a| a.panel.as_ref().is_some_and(Panel::composing)) {
+        return false;
+    }
     let flags = e.modifierFlags();
     let cmd = flags.contains(Flags::Command);
     let shift = flags.contains(Flags::Shift);
@@ -107,14 +123,9 @@ pub fn key(e: &NSEvent) -> bool {
             (true, Physical(36 | 76)) if shift && !rename => command(USE_DRAFT),
             (_, Physical(36 | 76)) if cmd || rename => command(COMMIT),
             (true, Symbol('z')) => {
-                if let Some(manager) = text.undoManager() {
-                    if shift && manager.canRedo() {
-                        manager.redo();
-                    } else if !shift && manager.canUndo() {
-                        manager.undo();
-                    }
-                }
+                undo_typing(&text, shift);
             }
+            (true, Symbol('s')) => command(COMMIT),
             (true, Symbol('w')) => command(CLOSE),
             (true, Symbol('q')) => command(QUIT),
             (true, _) => return text_action(&text, code),
@@ -139,12 +150,27 @@ pub fn key(e: &NSEvent) -> bool {
                 Symbol('x') => field.cut(None),
                 Symbol('c') if !shift && field.selectedRange().length > 0 => field.copy(None),
                 Symbol('v') => field.paste(None),
+                // With no typing left to undo, a shelf shortcut still applies.
+                Symbol('z') if undo_typing(field, shift) => {}
                 _ => return key_action(code, cmd, shift, true, e),
             }
         }
         return true;
     }
     key_action(code, cmd, shift, editor.is_some(), e)
+}
+
+/// A menu-bar application has no Edit menu that would forward these.
+fn undo_typing(text: &NSText, redo: bool) -> bool {
+    let Some(manager) = text.undoManager() else {
+        return false;
+    };
+    match redo {
+        true if manager.canRedo() => manager.redo(),
+        false if manager.canUndo() => manager.undo(),
+        _ => return false,
+    }
+    true
 }
 
 fn text_action(text: &NSTextView, code: Key) -> bool {
@@ -183,8 +209,9 @@ fn key_action(code: Key, cmd: bool, shift: bool, editing: bool, e: &NSEvent) -> 
         (true, Symbol('s')) if shelf && e.modifierFlags().contains(Flags::Option) => RECORD_QUEUE,
         (true, Symbol('f')) if editing && shelf => FILTERS,
         (true, Symbol('f')) if shelf => SEARCH,
-        (true, Physical(51 | 123 | 124) | Symbol('z')) if editing => return false,
+        (true, Physical(51 | 123 | 124)) if editing => return false,
         (true, Symbol('a')) => ALL,
+        (true, Symbol('z')) if shift => return false,
         (true, Symbol('z')) => UNDO,
         (true, Symbol('j')) if shelf => SMART,
         (true, Symbol('e')) if shift => MERGE,
@@ -243,7 +270,7 @@ fn key_action(code: Key, cmd: bool, shift: bool, editing: bool, e: &NSEvent) -> 
                 && !editing
                 && !e.modifierFlags().contains(Flags::Control)
                 && e.characters()
-                    .is_some_and(|s| s.to_string().chars().any(|c| !c.is_control()))
+                    .is_some_and(|s| starts_search(&s.to_string()))
             {
                 with(App::continue_search)
             }
@@ -268,7 +295,12 @@ pub fn items_menu() -> Option<Retained<NSMenu>> {
                 a.browse
                     .current()
                     .and_then(|id| a.history.get(id))
-                    .map(|e| (e.kind(), a.browse.marked.len() > 1, e.rgb().is_some())),
+                    .map(|e| Selection {
+                        kind: e.kind(),
+                        multiple: a.browse.marked.len() > 1,
+                        color: e.rgb().is_some(),
+                        source: a.ignorable_source(),
+                    }),
                 a.browse.queuing,
                 a.recording,
                 a.undo.is_some(),
@@ -504,7 +536,24 @@ mod tests {
         assert_eq!(shortcut(0, Some('q')), Symbol('q'));
         assert_eq!(shortcut(18, Some('!')), Symbol('1'));
         assert_eq!(shortcut(8, Some('с')), Symbol('c'));
+        for (code, turkish, expected) in [(33, 'ğ', '['), (30, 'ü', ']'), (43, 'ö', ',')] {
+            assert_eq!(shortcut(code, Some(turkish)), Symbol(expected));
+        }
         assert_eq!(shortcut(123, None), Physical(123));
+    }
+
+    #[test]
+    fn only_text_and_dead_keys_start_a_search() {
+        for typed in ["a", "İ", "5", "é", "🍀", "", "\u{f8ff}"] {
+            assert!(starts_search(typed), "{typed:?}");
+        }
+        // F1, F5, F19, Insert, Print Screen and Help, then control characters.
+        for key in [
+            "\u{f704}", "\u{f708}", "\u{f716}", "\u{f727}", "\u{f72e}", "\u{f746}", "\t", "\u{1b}",
+            "\u{7f}",
+        ] {
+            assert!(!starts_search(key), "{key:?}");
+        }
     }
 
     #[test]

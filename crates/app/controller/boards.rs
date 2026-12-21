@@ -12,7 +12,8 @@ impl App {
                         result,
                         board: name,
                         since: Instant::now(),
-                        pid: direct::front_pid(),
+                        // The focus may still be on its way back.
+                        pid: direct::front_pid().or(self.front),
                     })
                 }
                 Err(error) => {
@@ -37,7 +38,7 @@ impl App {
         match auth.result.try_recv() {
             Ok(true)
                 if self.history.settings.locked.contains(&auth.board)
-                    && auth.pid == direct::front_pid() =>
+                    && auth.pid.is_none_or(|pid| direct::front_pid() == Some(pid)) =>
             {
                 self.show_shelf();
                 self.browse.unlocked = Some(auth.board.clone());
@@ -79,6 +80,7 @@ impl App {
     pub(super) fn apply_lock(&mut self, name: &str, locked: bool) {
         if self.history.set_locked(name, locked) {
             self.undo = None;
+            self.drop_locked_draft();
             self.reset_browse();
             self.save();
             self.notice(if !locked {

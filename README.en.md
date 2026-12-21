@@ -11,7 +11,7 @@ Press **Control + V** to open a shelf of recent clips on the display under your 
 
 - Search by app, date, board, file extension or content. Try `app:Safari tür:bağlantı son:7g` for links copied from Safari in the past week.
 - Pin clips, group them on boards, combine text into a draft or convert a color between HEX and RGB.
-- Preview a file with Space or extract text from an image on your Mac with Apple Vision.
+- Preview a file with Space, extract text from an image on your Mac with Apple Vision or save a card as a file.
 - Queue selected clips with **⇧⌘C** and paste the next one with **⌃⌥⌘V**.
 
 ## Try it locally

@@ -80,7 +80,7 @@ Daha uzun bellek testi için `target/debug/cs-compare --history ESKİ_TEST YENİ
 
 ### İki uygulamayla canlı yapıştırma denemesi
 
-Önce açık uygulamadaki önemli kartları saklayıp uygulamadan çıkın. Kısayol aynı anda tek süreçte kullanılabilir. Deneme, ana uygulamanın imzalı kurulu kopyasını ve ayrı bir AppKit metin alanını kullanır. Alıcı yalnızca özel panoyu kabul eder. Testi Launch Services üzerinden başlatın.
+Deneme, ana uygulamanın imzalı kurulu kopyasını ve ayrı bir AppKit metin alanını kullanır. Normal çalışan kopyadan çıkmadan önce önemli kartları saklayın. Kısayol aynı anda tek süreçte kullanılabilir, bu nedenle `--wait-shortcut` ile denerken başka bir kopya açık olmamalıdır. Alıcı yalnızca özel panoyu kabul eder. Testi Launch Services üzerinden başlatın.
 
 ```sh
 cargo build --locked --release -p clipboard-studio --example paste_receiver
@@ -96,7 +96,9 @@ board=$(sed -n 's/^BOARD=//p' "$logs/sender.log" | tail -1)
 open -n --stdout "$logs/receiver.log" "$receiver" --args --board "$board"
 ```
 
-Alıcı öndeyken **⌃V** ile paneli açın ve örnek karta bir kez tıklayın. Alıcı **Başarılı • ⌘V sayısı 1** göstermelidir. Gönderici ve alıcı günlükleri `$logs` dizinindedir. `--wait-shortcut` kullanılmazsa alıcı öne gelince test paneli kendiliğinden açılır. Denemeden sonra alıcıyı ve test sürecini kapatıp uygulamayı normal başlatın.
+Alıcı öndeyken **⌃V** ile paneli açın ve örnek karta bir kez tıklayın. Alıcı **Başarılı • ⌘V sayısı 1** göstermelidir. Gönderici ve alıcı günlükleri `$logs` dizinindedir. `--wait-shortcut` kullanılmazsa alıcı öne gelince test paneli kendiliğinden açılır.
+
+Odağın sistem pencerelerinden sonra geri döndüğünü de sınayın. Karta tıklamadan önce kart menüsünden **Dosya olarak kaydet…** penceresini açıp vazgeçin. Sonuç değişmemelidir. Denemeden sonra alıcıyı ve test sürecini kapatıp uygulamayı normal başlatın.
 
 ## Rust ve macOS
 

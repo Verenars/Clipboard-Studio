@@ -83,3 +83,6 @@ pub const PAUSE_HOUR: isize = 77;
 pub const COLOR_RGB: isize = 78;
 pub const COLOR_HEX: isize = 79;
 pub const USE_DRAFT: isize = 80;
+pub const IGNORE_SOURCE: isize = 81;
+pub const SAVE_FILE: isize = 82;
+pub const NEW_ARCHIVE: isize = 83;

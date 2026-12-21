@@ -23,6 +23,14 @@ pub struct Launch {
     pub request_access: bool,
 }
 
+impl Mode {
+    /// Whether the user's archive, shortcut and pasteboard are in use. Demos
+    /// and checks run from a terminal and must never wait for a dialog.
+    pub(crate) fn is_production(self) -> bool {
+        matches!(self, Self::Normal | Self::EnableDirect)
+    }
+}
+
 impl Launch {
     pub fn parse(args: impl Iterator<Item = impl AsRef<std::ffi::OsStr>>) -> Self {
         let mut result = Self {
@@ -58,7 +66,7 @@ impl Launch {
         } else if matches!(result.mode, Mode::Receiver { .. }) {
             result.mode = Mode::Receiver { wait };
         }
-        result.request_access &= matches!(result.mode, Mode::Normal | Mode::EnableDirect);
+        result.request_access &= result.mode.is_production();
         result
     }
 }
@@ -77,7 +85,7 @@ mod tests {
                         .chain(["--request-access", "--test-click"]),
                 );
                 assert_eq!(launch.mode, Mode::Demo);
-                assert!(!launch.request_access);
+                assert!(!launch.mode.is_production() && !launch.request_access);
             }
         }
     }

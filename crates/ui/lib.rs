@@ -5,7 +5,7 @@ mod events;
 mod native;
 
 pub use events::Events;
-pub use native::{Native, Target};
+pub use native::{Native, Selection, Target};
 
 mod card;
 mod editor;
@@ -119,8 +119,18 @@ impl Panel {
         }
     }
 
-    fn replace(&mut self, frame: NSRect) -> Obj<Surface> {
+    /// Every page shares the window's undo manager. Actions recorded by a
+    /// removed text view would otherwise consume the next page's first ⌘Z.
+    fn leave_page(&mut self) {
         self.preview = None;
+        self.window.makeFirstResponder(None);
+        if let Some(manager) = self.window.undoManager() {
+            manager.removeAllActions();
+        }
+    }
+
+    fn replace(&mut self, frame: NSRect) -> Obj<Surface> {
+        self.leave_page();
         if self.window.styleMask().contains(NSWindowStyleMask::Titled) {
             self.window.setStyleMask(
                 NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
@@ -144,7 +154,6 @@ impl Panel {
             NSColor::colorWithSRGBRed_green_blue_alpha(0.915, 0.923, 0.948, 0.89)
         };
         plate(&body, local, 27., &material);
-        self.window.makeFirstResponder(None);
         self.window.setFrame_display(frame, false);
         self.window.setContentView(Some(&glass));
         body
@@ -161,11 +170,18 @@ impl Panel {
     }
 
     pub fn show(&self) {
-        self.window.makeKeyAndOrderFront(None);
-        self.window.makeFirstResponder(Some(&self.window));
-        if let Page::Board(page) = &self.page {
-            self.window.makeFirstResponder(Some(&page.name));
+        // The application may have hidden itself to give up the focus.
+        let app = NSApplication::sharedApplication(self.window.mtm());
+        if app.isHidden() {
+            app.unhideWithoutActivation();
         }
+        self.window.makeKeyAndOrderFront(None);
+        let responder: &NSResponder = match &self.page {
+            Page::Board(page) => &page.name,
+            Page::Editor(page) => &page.text,
+            Page::Shelf(_) | Page::Settings(_) | Page::Preview => &self.window,
+        };
+        self.window.makeFirstResponder(Some(responder));
     }
     pub fn hide(&self) {
         self.window.orderOut(None);
@@ -214,9 +230,9 @@ impl Panel {
         history: &History,
         status: &str,
         login_enabled: bool,
+        archive_unreadable: bool,
     ) {
-        self.preview = None;
-        self.window.makeFirstResponder(None);
+        self.leave_page();
         if !self.window.styleMask().contains(NSWindowStyleMask::Titled) {
             self.window.setStyleMask(
                 NSWindowStyleMask::Titled
@@ -243,12 +259,7 @@ impl Panel {
         let container = NSView::initWithFrame(NSView::alloc(self.window.mtm()), local);
         let body = surface(&container, local);
         plate(&body, local, 0., &NSColor::windowBackgroundColor());
-        plate(
-            &body,
-            local,
-            0.,
-            &NSColor::labelColor().colorWithAlphaComponent(0.04),
-        );
+        plate(&body, local, 0., &soft());
         self.window.setContentView(Some(&container));
         self.page = Page::Settings(pages::Preferences::new(
             &body,
@@ -256,6 +267,7 @@ impl Panel {
             history,
             status,
             login_enabled,
+            archive_unreadable,
         ));
     }
 
@@ -325,6 +337,14 @@ impl Panel {
         }
     }
 
+    /// Whether an input method or a dead key has unfinished text in a field.
+    pub fn composing(&self) -> bool {
+        self.window
+            .firstResponder()
+            .and_then(|responder| responder.downcast::<NSTextView>().ok())
+            .is_some_and(|text| text.hasMarkedText())
+    }
+
     pub fn preview_text(&self) -> Option<Obj<NSTextView>> {
         if !matches!(self.page, Page::Preview) {
             return None;
@@ -344,6 +364,26 @@ impl Panel {
 impl Panel {
     pub fn number(&self) -> isize {
         self.window.windowNumber()
+    }
+
+    /// Buttons, menus and switches that VoiceOver could not name. Checked on
+    /// every page during the private AppKit smoke test.
+    pub fn unnamed_controls(&self) -> usize {
+        fn count(view: &NSView) -> usize {
+            if view.isHidden() {
+                return 0;
+            }
+            let name = view.accessibilityLabel().unwrap_or_default().to_string();
+            let unnamed = if let Some(button) = view.downcast_ref::<NSButton>() {
+                // AppKit names an image after its symbol, not after its action.
+                let hint = button.toolTip().unwrap_or_default().to_string();
+                button.title().is_empty() && (name.is_empty() || !hint.starts_with(&name))
+            } else {
+                view.downcast_ref::<NSSwitch>().is_some() && name.is_empty()
+            };
+            usize::from(unnamed) + view.subviews().iter().map(|v| count(&v)).sum::<usize>()
+        }
+        self.window.contentView().map_or(0, |view| count(&view))
     }
 
     /// Render only our own private demo view. No display or other app is read.

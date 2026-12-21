@@ -22,10 +22,8 @@ fn plain(text: &str) -> Content {
     }
 }
 
-fn insert(history: &mut History, text: &str) -> Result<u64, &'static str> {
-    history
-        .push(plain(text), "Editör".into())
-        .ok_or("clip rejected")
+fn insert(history: &mut History, text: &str) -> Result<u64, Refusal> {
+    history.push(plain(text), "Editör".into())
 }
 
 impl History {

@@ -84,29 +84,18 @@ fn is_web_link(text: &str) -> bool {
 }
 
 fn is_code(text: &str) -> bool {
-    // Bound classification work even for very large pastes.
-    let sample = &text[..text.floor_char_boundary(4_096)];
-    let prefixes = [
+    // These never start an ordinary sentence.
+    const PREFIXES: [&str; 17] = [
         "fn ",
         "pub fn ",
         "pub(crate) ",
         "impl ",
         "struct ",
-        "let ",
-        "const ",
-        "var ",
         "func ",
-        "function ",
-        "async ",
-        "import ",
-        "export ",
-        "class ",
-        "def ",
         "enum ",
         "#include ",
         "#![",
         "#!/",
-        "package ",
         "use std::",
         "<?php",
         "<!DOCTYPE ",
@@ -115,13 +104,51 @@ fn is_code(text: &str) -> bool {
         "INSERT INTO ",
         "CREATE TABLE ",
     ];
+    // Bound classification work even for very large pastes.
+    let sample = &text[..text.floor_char_boundary(4_096)];
     sample.lines().take(64).any(|line| {
-        let line = line.trim_start();
-        prefixes.iter().any(|prefix| line.starts_with(prefix))
+        let line = line.trim();
+        PREFIXES.iter().any(|prefix| line.starts_with(prefix))
             || line.contains(" => ")
             || line.ends_with(");")
             || line.ends_with(") {")
+            || is_declaration(line)
     }) || (sample.starts_with(['{', '[']) && sample.contains("\":"))
+}
+
+/// One name, a parameter list and then no further prose.
+fn is_signature(rest: &str) -> bool {
+    let Some((name, parameters)) = rest.split_once('(') else {
+        return false;
+    };
+    !name.trim_end().contains(' ')
+        && parameters.rsplit_once(')').map_or_else(
+            || parameters.is_empty() || parameters.ends_with(','),
+            |(_, tail)| {
+                let tail = tail.trim_start();
+                tail.is_empty() || tail.starts_with(['{', ':', ';', '-'])
+            },
+        )
+}
+
+/// Keywords such as `var`, `let` or `class` also begin Turkish and English
+/// sentences. Require the punctuation that a declaration cannot do without.
+fn is_declaration(line: &str) -> bool {
+    let Some((keyword, rest)) = line.split_once(' ') else {
+        return false;
+    };
+    let one_word = !rest.contains(' ');
+    let starts = |words: &[&str]| words.iter().any(|word| rest.starts_with(word));
+    match keyword {
+        "let" | "const" | "var" => rest.contains('=') || rest.ends_with(';') || starts(&["fn "]),
+        "function" | "def" => is_signature(rest),
+        "async" => starts(&["(", "fn ", "def ", "func ", "function", "move "]),
+        "class" => rest.ends_with(['{', '}', ':', ';']),
+        "import" => one_word || rest.contains(['"', '\'', ';', '{']) || rest.contains(" as "),
+        "export" => rest.contains(['=', '{', '(', ';']) || starts(&["default "]),
+        "package" => one_word,
+        _ => false,
+    }
 }
 
 pub(super) fn classify(content: &Content) -> (Filter, Option<[u8; 3]>) {
@@ -141,31 +168,6 @@ pub(super) fn classify(content: &Content) -> (Filter, Option<[u8; 3]>) {
             }
         }
     }
-}
-
-/// Secondary safeguard for recognizable secrets. Pasteboard confidentiality
-/// markers are handled before reading data. This is not a general password detector.
-pub(super) fn sensitive(text: &str) -> bool {
-    if text.contains("PRIVATE KEY-----") || text.contains("PGP PRIVATE KEY BLOCK-----") {
-        return true;
-    }
-    // Short markers are considered only at token boundaries. Avoid treating
-    // ordinary IDs, snippets or arbitrary numeric values as passwords.
-    let prefixes = [
-        "sk-",
-        "ghp_",
-        "gho_",
-        "ghs_",
-        "github_pat_",
-        "xoxb-",
-        "xoxp-",
-        "sk_live_",
-        "rk_live_",
-        "AKIA",
-        "AIza",
-    ];
-    text.split([' ', '\r', '\n', '\t', '"', '\'', '=', ':'])
-        .any(|token| token.len() >= 20 && prefixes.iter().any(|prefix| token.starts_with(prefix)))
 }
 
 /// Decode percent escapes in file URLs for search. '+' is a literal file-name

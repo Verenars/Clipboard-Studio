@@ -57,10 +57,10 @@ fn age_seconds(value: &str) -> Option<u64> {
     let split = value.bytes().take_while(u8::is_ascii_digit).count();
     let (number, unit) = value.split_at(split);
     let seconds = match unit {
-        "m" | "dk" => 60,
+        "m" | "dk" | "dakika" => 60,
         "h" | "sa" | "saat" => 3600,
         "" | "d" | "g" | "gun" => DAY,
-        "w" | "hf" => 7 * DAY,
+        "w" | "hf" | "hafta" => 7 * DAY,
         _ => return None,
     };
     number.parse::<u64>().ok()?.checked_mul(seconds)

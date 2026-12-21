@@ -11,6 +11,9 @@ impl App {
         if self.image_job.is_some() {
             return "Görsel bu Mac’te işleniyor…".into();
         }
+        if self.full && !self.history.settings.paused {
+            return "Sabitler kayıt sınırını doldurdu. Son kopya kaydedilmedi.".into();
+        }
         if self.browse.unlocked.is_some() {
             return "Kilitli pano   ·   Pencere kapanınca yeniden kilitlenir".into();
         }
@@ -26,7 +29,8 @@ impl App {
             );
         }
         if self.browse.queuing {
-            return "Sırayla kullan    ·    ⌘[ ve ⌘]  Taşı    ·    ⌫  Sıradan çıkar".into();
+            return "Sırayla kullan    ·    Taşımak için sağ tıklayın    ·    ⌫  Sıradan çıkar"
+                .into();
         }
         if self.receiver {
             return if direct {
@@ -81,6 +85,20 @@ impl App {
         )
     }
 
+    fn recording_state(&self) -> Recording {
+        if self.history.settings.paused {
+            if self.storage.as_ref().is_some_and(|s| s.blocked) {
+                Recording::ArchiveUnreadable
+            } else {
+                Recording::Paused
+            }
+        } else if self.board.needs_permission() {
+            Recording::NoPermission
+        } else {
+            Recording::Active
+        }
+    }
+
     pub(super) fn refresh(&mut self, reset: bool) {
         self.browse.refresh(&self.history, reset, calendar::day);
         if self.browse.stack.is_empty() {
@@ -108,6 +126,7 @@ impl App {
         } else {
             String::new()
         };
+        let recording = self.recording_state();
         if let Some(panel) = &mut self.panel {
             match &mut panel.page {
                 Page::Shelf(s) => s.update(
@@ -116,7 +135,7 @@ impl App {
                     &self.browse,
                     &status,
                     direct,
-                    self.board.needs_permission(),
+                    recording,
                 ),
                 Page::Settings(p) => p
                     .message
@@ -165,12 +184,11 @@ impl App {
     }
 
     pub(super) fn show_shelf(&mut self) {
-        let draft = self.draft.take();
+        // begin() captured any new arrivals and rebuilt the visible list.
         if !self.begin() {
             self.browse.refresh(&self.history, false, calendar::day);
-        } else if let Some(draft) = draft
-            && self.resume_draft(draft)
-        {
+        }
+        if self.resume_draft() {
             return;
         }
         if let Some(panel) = &mut self.panel {
@@ -184,6 +202,7 @@ impl App {
 
     pub(super) fn settings_status(&self) -> String {
         if self.message.is_some()
+            || self.full
             || self.history.settings.paused
             || self.board.needs_permission()
             || self.storage.as_ref().is_some_and(|s| s.blocked || s.error)
@@ -219,6 +238,7 @@ impl App {
                 &self.history,
                 &status,
                 services::login_enabled(),
+                self.storage.as_ref().is_some_and(|s| s.blocked),
             );
             p.show();
         }
@@ -239,82 +259,23 @@ impl App {
         }
     }
     pub(super) fn reset_browse(&mut self) {
-        self.draft = None;
         let stack = std::mem::take(&mut self.browse.stack);
         self.browse = Browse::default();
         self.browse.stack = stack;
     }
 
-    // Keep one bounded plain-text edit, never the view, its undo history,
-    // or a card from a temporarily unlocked board.
-    fn pending_edit(&self) -> Option<Draft> {
-        let Page::Editor(editor) = self.page()? else {
-            return None;
-        };
-        if editor.rename || self.browse.unlocked.is_some() {
-            return None;
-        }
-        let original = match editor.id {
-            Some(id) if self.history.visible(id, None) => {
-                let Content::Text { plain, .. } = &*self.history.get(id)?.content else {
-                    return None;
-                };
-                plain.as_str()
-            }
-            Some(_) => return None,
-            None => "",
-        };
-        let value = editor.text.string();
-        if value.length() > clipboard_core::MAX_CLIP_BYTES {
-            return None;
-        }
-        let text = value.to_string();
-        if text == original || text.len() > clipboard_core::MAX_CLIP_BYTES {
-            return None;
-        }
-        Some(Draft {
-            id: editor.id,
-            text,
-            selection: editor.text.selectedRange(),
-            deadline: Instant::now().checked_add(Duration::from_secs(600))?,
-        })
-    }
-
-    pub(super) fn suspend_panel(&mut self) {
-        if self.panel.is_some() {
-            let draft = self.pending_edit();
-            self.hide();
-            self.draft = draft;
-        }
-    }
-
-    fn resume_draft(&mut self, draft: Draft) -> bool {
-        if Instant::now() >= draft.deadline {
-            return false;
-        }
-        // begin() captured any new arrivals and rebuilt the visible list.
-        if let Some(id) = draft.id {
-            let Some(index) = self.browse.ids.iter().position(|item| *item == id) else {
-                return false;
-            };
-            self.browse.select(index);
-        }
-        let direct = self.is_direct();
-        let Some(panel) = &mut self.panel else {
-            return false;
-        };
-        panel.edit(&self.native.target, draft.id, false, &draft.text, direct);
-        let Page::Editor(editor) = &panel.page else {
-            return false;
-        };
-        let range = draft.selection;
-        if range.location.saturating_add(range.length) <= editor.text.string().length() {
-            editor.text.setSelectedRange(range);
-        }
-        true
-    }
-
+    /// Close the panel and return the keyboard to the previous application.
     pub(super) fn hide(&mut self) {
+        self.close();
+        self.return_focus();
+    }
+
+    pub(super) fn return_focus(&self) {
+        direct::return_focus(self.mtm, self.front);
+    }
+
+    /// Close the panel while another application is taking the focus.
+    pub(super) fn close(&mut self) {
         self.drag = None;
         self.resize = None;
         self.source = None;
